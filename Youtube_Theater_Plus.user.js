@@ -22,7 +22,7 @@
 // @description:de     Erweitert YouTube Theater mit Funktionen wie Vollseiten-Theater, automatischem Öffnen und weiteren, einschließlich Unterstützung für die neue Benutzeroberfläche
 // @description:ru     Расширяет YouTube Theater функциями, такими как полноэкранный режим, автоматическое открытие и другими, включая поддержку нового интерфейса
 // @version            2.5.8
-// @run-at             document-body
+// @run-at             document-end
 // @inject-into        content
 // @match              https://www.youtube.com/*
 // @exclude            https://*.youtube.com/live_chat*
