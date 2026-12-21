@@ -21,7 +21,7 @@
 // @description:es     Mejora YouTube Theater con funciones como el modo de pantalla completa, apertura automática y más, incluyendo soporte para la nueva interfaz
 // @description:de     Erweitert YouTube Theater mit Funktionen wie Vollseiten-Theater, automatischem Öffnen und weiteren, einschließlich Unterstützung für die neue Benutzeroberfläche
 // @description:ru     Расширяет YouTube Theater функциями, такими как полноэкранный режим, автоматическое открытие и другими, включая поддержку нового интерфейса
-// @version            2.5.8
+// @version            2.5.9
 // @run-at             document-body
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -394,14 +394,16 @@
             max-height: none;
         }
 
-        html[show-title] #movie_player:not(.ytp-fullscreen-metadata-top) .ytp-chrome-top {
+        /* Keep the legacy title for older player layouts. */
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-chrome-top {
             height: auto !important;
         }
 
-        html[show-title] #movie_player:not(.ytp-fullscreen-metadata-top) .ytp-title,
-        html[show-title] #movie_player:not(.ytp-fullscreen-metadata-top) .ytp-title-text,
-        html[show-title] #movie_player:not(.ytp-fullscreen-metadata-top) .ytp-gradient-top,
-        html[show-title] #movie_player .ytp-fullscreen-metadata {
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-title,
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-title-text,
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-gradient-top,
+        html[show-title] #movie_player.ytp-delhi-modern .ytp-fullscreen-metadata:not(:empty),
+        html[show-title] #movie_player.ytp-fullscreen-metadata-top .ytp-fullscreen-metadata:not(:empty) {
             display: flex !important;
         }
 
