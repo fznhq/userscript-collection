@@ -3,7 +3,7 @@
 // @name:en            YouTube Minimal Plus
 // @description        Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
 // @description:en     Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
-// @version            2.0.1
+// @version            2.0.2
 // @run-at             document-body
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -445,14 +445,29 @@
             z-index: 2022 !important;
         }
 
+        html[is-home][minimal-home] #frosted-glass,
+        html[is-home][minimal-home] #masthead-container::before,
+        html[is-home][minimal-home] #masthead-container::after,
+        html[is-home][minimal-home] ytd-masthead::before,
+        html[is-home][minimal-home] ytd-masthead::after {
+            display: none !important;
+        }
+
+        html[is-home][minimal-home] #masthead-container,
+        html[is-home][minimal-home] ytd-masthead,
+        html[is-home][minimal-home] #masthead-container #container,
         html[is-home][minimal-home] #masthead-container #background {
             background: transparent !important;
+            background-color: transparent !important;
             backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            box-shadow: none !important;
             border: none !important;
         }
 
         html[is-home][minimal-home] #masthead-container #center,
-        html[is-home][minimal-home] #masthead-container ytd-topbar-logo-renderer {
+        html[is-home][minimal-home] #masthead-container ytd-topbar-logo-renderer,
+        html[is-home][minimal-home][hide-sidebar][hide-top-bar] #masthead-container {
             opacity: 0 !important;
             pointer-events: none !important;
         }
