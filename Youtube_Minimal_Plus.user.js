@@ -3,7 +3,7 @@
 // @name:en            YouTube Minimal Plus
 // @description        Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
 // @description:en     Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
-// @version            2.0.0
+// @version            2.0.1
 // @run-at             document-body
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -335,15 +335,14 @@
             max-width: calc(100vw - 24px);
             font-size: 120%;
             padding: 10px;
-            border-radius: 12px;
             box-sizing: border-box;
-            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
             color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1)) !important;
             fill: currentColor !important;
         }
 
         .ytc-menu .ytp-menuitem-label .ytp-menuitem-icon {
             display: inline-block;
+            vertical-align: middle;
             padding: 0 10px 0 0;
             margin-left: -10px;
         }
@@ -358,58 +357,61 @@
 
         /* Zero-specificity fallback before YouTube's www-player.css loads */
         :where(.ytc-menu) {
-            display: block;
+            display: table;
             font-family: "Roboto", "Arial", sans-serif;
             line-height: normal;
         }
 
         :where(.ytc-menu .ytp-menuitem) {
-            display: flex;
-            align-items: center;
-            min-height: 40px;
-            padding: 0 10px;
-            border-radius: 8px;
+            display: table-row;
+            height: 40px;
             cursor: pointer;
             user-select: none;
         }
 
         :where(.ytc-menu .ytp-menuitem:hover) {
-            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.16));
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        :where(html:not([dark]) .ytc-menu .ytp-menuitem:hover) {
+            background: rgba(0, 0, 0, 0.08);
+        }
+
+        :where(.ytc-menu .ytp-menuitem-icon),
+        :where(.ytc-menu .ytp-menuitem-label),
+        :where(.ytc-menu .ytp-menuitem-content) {
+            display: table-cell;
+            vertical-align: middle;
         }
 
         :where(.ytc-menu .ytp-menuitem-icon) {
             width: 24px;
             height: 24px;
-            padding: 8px 12px 8px 4px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            flex-shrink: 0;
+            padding: 0 15px;
+            line-height: 0;
         }
 
         :where(.ytc-menu .ytp-menuitem-label) {
-            flex: 1;
-            display: flex;
-            align-items: center;
-            font-size: 13px;
+            padding: 0 15px 0 0;
+            font-size: 118%;
             font-weight: 500;
-            padding-right: 12px;
         }
 
         :where(.ytc-menu .ytp-menuitem-content) {
-            display: flex;
-            align-items: center;
-            margin-left: auto;
-            padding-right: 4px;
+            text-align: right;
+            padding: 0 15px;
+            white-space: nowrap;
         }
 
         :where(.ytc-menu .ytp-menuitem-toggle-checkbox) {
+            display: inline-block;
+            vertical-align: middle;
             height: 14px;
             width: 36px;
-            border-radius: 14px;
+            border-radius: 8px;
             background: #f00;
             position: relative;
-            transition: background 0.15s ease;
+            transition: background 0.08s cubic-bezier(0.4, 0, 1, 1);
         }
 
         :where(.ytc-menu .ytp-menuitem-toggle-checkbox::after) {
@@ -435,8 +437,12 @@
             overflow: hidden !important;
         }
 
-        html[is-home][minimal-home] ytd-browse[page-subtype="home"] {
+        html[minimal-home] ytd-browse[page-subtype="home"] {
             display: none !important;
+        }
+
+        html[is-home][minimal-home] yt-page-navigation-progress {
+            z-index: 2022 !important;
         }
 
         html[is-home][minimal-home] #masthead-container #background {
@@ -995,7 +1001,7 @@
                 "button.ytSearchboxComponentSearchButton, #search-icon-legacy, button[type='submit']"
             );
 
-            setHomeState(false);
+            homeInput.blur();
 
             if (ytInput) {
                 ytInput.value = value;
@@ -1110,12 +1116,12 @@
         const url = ev.detail?.url;
         const endpoint = ev.detail?.endpoint;
 
-        if (typeof url === "string") {
-            setHomeState(new URL(url, location.origin).pathname === "/");
-        } else if (endpoint?.browseEndpoint?.browseId === "FEwhat_to_watch") {
+        if (
+            (typeof url === "string" &&
+                new URL(url, location.origin).pathname === "/") ||
+            endpoint?.browseEndpoint?.browseId === "FEwhat_to_watch"
+        ) {
             setHomeState(true);
-        } else if (endpoint && !endpoint.browseEndpoint) {
-            setHomeState(false);
         }
     }
 
