@@ -21,7 +21,7 @@
 // @description:es     Selecciona automáticamente la calidad de vídeo preferida y activa la reproducción Premium cuando esté disponible. (Compatible con YouTube Desktop, Music y Móvil)
 // @description:de     Wählt automatisch die bevorzugte Videoqualität und aktiviert Premium-Wiedergabe, wenn verfügbar. (Unterstützt YouTube Desktop, Music & Mobile)
 // @description:ru     Автоматически выбирает предпочтительное качество видео и включает воспроизведение Premium, если доступно. (Поддерживает YouTube Desktop, Music и Mobile)
-// @version            2.5.9
+// @version            2.8.4
 // @run-at             document-end
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -39,6 +39,11 @@
 // @namespace          https://github.com/fznhq
 // @homepageURL        https://github.com/fznhq/userscript-collection
 // @homepage           https://github.com/fznhq/userscript-collection
+// @compatible         firefox
+// @compatible         chrome
+// @compatible         safari
+// @compatible         opera
+// @compatible         edge
 // @license            GNU GPLv3
 // ==/UserScript==
 
@@ -47,7 +52,16 @@
 (async function () {
     "use strict";
 
-    const html = document.documentElement;
+    if (
+        typeof GM === "undefined" ||
+        typeof GM.getValue !== "function" ||
+        typeof GM.setValue !== "function"
+    ) {
+        throw new Error(
+            "[YouTube HD Plus] requires GM.getValue and GM.setValue support."
+        );
+    }
+
     const body = document.body;
     const head = document.head;
 
@@ -55,7 +69,6 @@
     const isMobile = $host.includes("m.youtube");
     const isMusic = $host.includes("music.youtube");
     const isEmbed = isVideoPage("embed");
-    const isLightMode = getComputedStyle(html).background.includes("255");
 
     let manualOverride = false;
     let settingsClicked = false;
@@ -87,14 +100,14 @@
 
     /**
      * @param {string} name
-     * @param {object} attributes
-     * @param {Array} append
+     * @param {Record<string, string | number | boolean>} [attributes]
+     * @param {Node[]} [append]
      * @returns {SVGElement}
      */
     function createNS(name, attributes = {}, append = []) {
         const el = document.createElementNS("http://www.w3.org/2000/svg", name);
         for (const k in attributes) el.setAttributeNS(null, k, attributes[k]);
-        return el.append(...append), el;
+        return (el.append(...append), el);
     }
 
     for (const name in icons) {
@@ -105,7 +118,7 @@
 
     /**
      * @param {string} key
-     * @param {*} value
+     * @param {any} value
      */
     function saveOption(key, value) {
         GM.setValue(key, value);
@@ -129,7 +142,7 @@
     };
 
     /**
-     * @param {boolean | undefined} init
+     * @param {boolean} [init]
      */
     async function loadOptions(init) {
         for (const key in options) {
@@ -149,7 +162,7 @@
     await loadOptions(true);
 
     /**
-     * @param {string} prefix
+     * @param {string} [prefix=id]
      * @returns {string}
      */
     function generateId(prefix = "id") {
@@ -161,7 +174,7 @@
         function handleAPI(ev) {
             const [id, elementId, fn, ...args] = ev.detail.split("|");
             const player = document.getElementById(elementId);
-            const detail = { id, response: player[fn]?.(...args) };
+            const detail = { id, response: player?.[fn]?.(...args) };
             document.dispatchEvent(
                 new CustomEvent("receiver-proxyName", { detail })
             );
@@ -204,7 +217,7 @@
      * @param {string} elementId
      * @param {'getAvailableQualityData' | 'setPlaybackQualityRange' | 'playVideo' | 'loadVideoById'} name
      * @param {string[]} [args]
-     * @returns {Promise<*>}
+     * @returns {Promise<any>}
      */
     function API(elementId, name, ...args) {
         const id = generateId(name);
@@ -236,20 +249,24 @@
     }
 
     const caches = {
+        /** @type {Record<string, HTMLElement[]>} */
         player: {},
+        /** @type {Set<Text>} */
         text_quality: new Set(),
+        /** @type {Set<HTMLElement>} */
         toggle_premium: new Set(),
     };
+
     const element = {
-        settings: $(".ytp-settings-menu"),
-        panel_settings: $(".ytp-settings-menu .ytp-panel-menu"),
         movie_player: $("#movie_player", !isMobile),
         short_player: $("#shorts-player"),
-        popup_menu: $("ytd-popup-container ytd-menu-service-item-renderer"),
-        m_bottom_container: $("bottom-sheet-container:not(:empty)", false),
-        music_menu_item: $("ytmusic-menu-service-item-renderer[class*=popup]"),
         link: $("link[rel=canonical]"),
         offline: $("[class*=offline][style*='v=']", false),
+        m_bottom_container: $("bottom-sheet-container:not(:empty)", false),
+        popup: $(
+            "ytd-popup-container tp-yt-iron-dropdown:not([aria-hidden=true]) [role=menu], [class*=popup-container]:not([aria-hidden=true]) #items",
+            false
+        ),
     };
 
     const style = head.appendChild(document.createElement("style"));
@@ -257,16 +274,25 @@
         [dir=rtl] svg.transform-icon-svg { transform: scale(-1, 1); }
         #items.ytmusic-menu-popup-renderer { width: 250px !important; }
         .ythdp-icon { fill: currentColor; }
+        .ythdp-toggle [role=button][hidden] { display: inherit !important; }
     `;
 
     /**
      * @param {MutationCallback} callback
      * @param {Node} [target]
-     * @param {MutationObserverInit | undefined} [options]
+     * @param {MutationObserverInit} [options]
      */
     function observer(callback, target = body, options) {
         const mutation = new MutationObserver(callback);
         mutation.observe(target, options || { subtree: true, childList: true });
+        callback([], mutation);
+    }
+
+    async function retry(callback, attempt = 5) {
+        try {
+            if ((await callback()) !== false) return;
+        } catch {}
+        if (--attempt) setTimeout(() => retry(callback, attempt), 100);
     }
 
     /**
@@ -279,10 +305,11 @@
 
     /**
      * @typedef {object} QualityData
-     * @property {*} formatId
+     * @property {any} formatId
      * @property {string} qualityLabel
      * @property {string} quality
      * @property {boolean} isPlayable
+     * @property {object} paygatedQualityDetails
      */
 
     /**
@@ -290,8 +317,8 @@
      * @returns {number}
      */
     function getPreferredQuality(data) {
-        let preferred = 0,
-            min = Infinity;
+        let preferred = 0;
+        let min = Infinity;
 
         for (const d of data) {
             const q = parseQualityLabel(d.qualityLabel);
@@ -304,40 +331,48 @@
 
     /**
      * @param {QualityData[]} qualityData
-     * @returns {QualityData | null | undefined}
+     * @returns {QualityData | undefined}
      */
     function getQuality(qualityData) {
-        const quality = { premium: null, normal: null };
+        let premium, normal;
         const preferred = getPreferredQuality(qualityData);
 
         if (!isFinite(preferred)) return;
 
-        qualityData.forEach((data) => {
-            const label = data.qualityLabel;
-            if (data.isPlayable && parseQualityLabel(label) === preferred) {
-                if (/premium/i.test(label)) quality.premium = data;
-                else quality.normal = data;
+        for (const data of qualityData) {
+            if (
+                data.isPlayable &&
+                parseQualityLabel(data.qualityLabel) === preferred
+            ) {
+                if (data.paygatedQualityDetails) premium = data;
+                else normal = data;
             }
-        });
+        }
 
-        return (options.preferred_premium && quality.premium) || quality.normal;
+        return (options.preferred_premium && premium) || normal;
     }
 
-    /** @type {Function[]} */
-    let stackSequence = [];
-    let isSequenceRun = false;
+    /** @type {(() => Promise<void>) | null} */
+    let pendingTask = null;
+    let isExecuting = false;
 
-    async function runSequence() {
-        if (isSequenceRun) return;
-        isSequenceRun = true;
-        for (let fn; (fn = stackSequence.pop()); ) await fn();
-        isSequenceRun = false;
+    async function runTasks() {
+        if (isExecuting) return;
+        isExecuting = true;
+        try {
+            while (pendingTask) {
+                const task = pendingTask;
+                pendingTask = null;
+                await task();
+            }
+        } catch (e) {}
+        isExecuting = false;
     }
 
     function setVideoQuality() {
         if (manualOverride) return;
 
-        stackSequence.push(async () => {
+        pendingTask = async () => {
             const id = this.id;
             const qualityData = await API(id, "getAvailableQualityData");
             const selected = getQuality(qualityData || []);
@@ -351,22 +386,48 @@
                     selected.formatId
                 );
             }
-        });
+        };
 
-        runSequence();
+        runTasks();
+    }
+
+    /**
+     * @param {HTMLElement} [element]
+     * @returns {HTMLElement | undefined}
+     */
+    function togglePremium(element) {
+        if (element) caches.toggle_premium.add(element);
+        for (const toggle of caches.toggle_premium) {
+            toggle.removeAttribute("hidden");
+            toggle.toggleAttribute("checked", options.preferred_premium);
+            toggle.setAttribute("aria-checked", options.preferred_premium);
+        }
+        return element;
+    }
+
+    /**
+     * @param {Text} [nodeText]
+     * @returns {Text | undefined}
+     */
+    function setTextQuality(nodeText) {
+        if (nodeText) caches.text_quality.add(nodeText);
+        for (const text of caches.text_quality) {
+            text.textContent = options.preferred_quality + "p";
+        }
+        return nodeText;
     }
 
     /**
      * @param {keyof options} optionKey
-     * @param {*} newValue
+     * @param {any} newValue
      * @param {HTMLElement} player
-     * @param {Boolean} [clearOverride]
+     * @param {boolean} [clearOverride]
      */
     function savePreferred(optionKey, newValue, player, clearOverride) {
         if (clearOverride) manualOverride = false;
         saveOption(optionKey, newValue);
         saveOption("updated_id", generateId());
-        togglePremium(), setTextQuality();
+        (togglePremium(), setTextQuality());
         setVideoQuality.call(player);
     }
 
@@ -378,48 +439,25 @@
     function itemElement(className = "", append = []) {
         const el = document.createElement("div");
         el.className = "ytp-menuitem" + (className ? "-" + className : "");
-        return el.append(...append), el;
+        return (el.append(...append), el);
     }
 
     /**
-     * @param {HTMLElement | undefined} element
-     * @returns {HTMLElement | undefined}
-     */
-    function togglePremium(element) {
-        if (element) caches.toggle_premium.add(element);
-        caches.toggle_premium.forEach((/** @type {HTMLElement} */ toggle) => {
-            toggle.toggleAttribute("checked", options.preferred_premium);
-            toggle.setAttribute("aria-checked", options.preferred_premium);
-        });
-        return element;
-    }
-
-    /**
-     * @param {Text | undefined} nodeText
-     * @returns {Text | undefined}
-     */
-    function setTextQuality(nodeText) {
-        if (nodeText) caches.text_quality.add(nodeText);
-        caches.text_quality.forEach((/** @type {Text} */ text) => {
-            text.textContent = options.preferred_quality + "p";
-        });
-        return nodeText;
-    }
-
-    /**
-     * @param {Element[]} elements
+     * @param {HTMLElement[]} elements
      */
     function removeAttributes(elements) {
+        const preserveAttributes = ["role", "class"];
         for (const element of elements) {
             element.textContent = "";
             for (const attr of element.attributes) {
-                if (attr.name !== "class") element.removeAttribute(attr.name);
+                if (!preserveAttributes.includes(attr.name))
+                    element.removeAttribute(attr.name);
             }
         }
     }
 
     /**
-     * @param {NodeListOf<Element>} element
+     * @param {NodeListOf<HTMLElement>} element
      * @returns {HTMLElement}
      */
     function firstOnly(element) {
@@ -433,12 +471,12 @@
      */
     function removeDisabled(element) {
         const query = "[disabled], [aria-disabled=true], [class*=disabled]";
-        const items = find(element, query, true);
+        const items = [element, ...find(element, query, true)];
 
         for (const item of items) {
             item.removeAttribute("disabled");
             item.setAttribute("aria-disabled", false);
-            item.className = item.className.replaceAll("disabled", "");
+            item.className = item.className.replace(/disabled/g, "");
         }
 
         return element;
@@ -451,7 +489,7 @@
      * @param {HTMLElement} param.menuItem
      * @param {SVGSVGElement | undefined} [param.icon]
      * @param {string} [param.label]
-     * @param {Boolean} [param.selected=true]
+     * @param {boolean} [param.selected=true]
      */
     function parseItem({
         menuItem,
@@ -460,9 +498,12 @@
         selected = true,
     }) {
         const item = body.appendChild(removeDisabled(menuItem.cloneNode(true)));
-        const iIcon = firstOnly(find(item, "c3-icon, yt-icon", true));
+        const iIcon = firstOnly(
+            find(item, "c3-icon, yt-icon, [role=img]", true)
+        );
         const iTexts = find(item, "[role=text], yt-formatted-string", true);
         const iText = firstOnly(iTexts);
+        const button = find(item, "button");
         const optionLabel = iText.cloneNode();
         const optionIcon = iIcon.cloneNode();
         const wrapperIcon = (icon) => {
@@ -478,6 +519,7 @@
         removeAttributes([iIcon, iText, optionIcon, optionLabel]);
         iText.textContent = label;
 
+        if (button) button.style.width = "100%";
         if (icon) iIcon.append(wrapperIcon(icon.cloneNode(true)));
         if (selected) {
             optionIcon.append(wrapperIcon(icons.arrow));
@@ -486,8 +528,8 @@
             optionLabel.style.marginInline = "auto 0";
             optionLabel.append(setTextQuality(selectedLabel));
             if (iTexts.length === 1) {
-                optionLabel.style.color = isLightMode ? "#606060" : "#aaa";
                 optionLabel.style.fontSize = "1.4rem";
+                optionLabel.style.opacity = "0.7";
             }
         } else optionIcon.remove();
 
@@ -526,7 +568,7 @@
             caches.player[player.id] = [player, video];
             const fn = setVideoQuality.bind(player);
             const types = ["playing", "resize"];
-            types.forEach((type) => video.addEventListener(type, fn));
+            for (const type of types) video.addEventListener(type, fn);
         }
     }
 
@@ -548,16 +590,20 @@
      * @param {string} query
      */
     function setManualOverride(ev, query) {
-        const item = ev.target.closest(query);
+        const item = ev.target.closest?.(query);
         if (item) {
             const selected = parseQualityLabel(item.textContent);
             manualOverride = listQuality.includes(selected);
         }
     }
 
+    function resizeWindow() {
+        document.dispatchEvent(new Event("resize", { bubbles: true }));
+    }
+
     async function syncOptions() {
         if ((await GM.getValue("updated_id")) !== options.updated_id) {
-            await loadOptions(), togglePremium(), setTextQuality();
+            (await loadOptions(), togglePremium(), setTextQuality());
             for (const id in caches.player) {
                 const [player, video] = caches.player[id];
                 if (!video.paused) setVideoQuality.call(player);
@@ -575,27 +621,31 @@
         if (!isMusic) return;
 
         /**
-         * @param {HTMLElement} menuItem
+         * @param {HTMLElement} menu
+         * @returns {boolean}
          */
-        function musicPopupObserver(menuItem) {
-            const dropdown = menuItem.closest("tp-yt-iron-dropdown");
-            const menu = find(dropdown, "#items");
+        function initPopup(menu) {
+            const menuItem = find(menu, "ytmusic-menu-service-item-renderer");
+            if (!menuItem) return false;
+
             const item = parseItem({ menuItem });
-            const addItem = () => settingsClicked && menu.append(item);
+            const addItem = () => {
+                if (settingsClicked && !menu.contains(item)) menu.append(item);
+            };
 
             item.addEventListener("click", () => {
                 menu.textContent = "";
                 menu.append(...listQualityToItem(item).items);
-                document.dispatchEvent(new Event("resize", { bubbles: true }));
+                resizeWindow();
             });
 
-            addItem();
-            observer(addItem, dropdown, { attributeFilter: ["aria-hidden"] });
-            find(item, "yt-formatted-string + yt-icon").style.marginInline = 0;
+            find(item, "yt-icon:last-child").style.marginLeft = 0;
+            observer(addItem, menu, { childList: true });
+            return true;
         }
 
         function musicSetSettingsClicked(/** @type {MouseEvent} */ ev) {
-            settingsClicked = !!ev.target.closest(
+            settingsClicked = !!ev.target.closest?.(
                 "#main-panel [class*=menu], .middle-controls-buttons [class*=menu]"
             );
         }
@@ -607,92 +657,77 @@
 
         observer((_, observe) => {
             const player = element.movie_player();
-            const menuItem = settingsClicked && element.music_menu_item();
+            const menu = settingsClicked && element.popup();
 
             if (player && !caches.player[player.id]) addVideoListener(player);
-            if (menuItem || (!options.show_ui && player)) observe.disconnect();
-            if (menuItem) musicPopupObserver(menuItem);
+            if ((menu && initPopup(menu)) || (!options.show_ui && player)) {
+                observe.disconnect();
+            }
         });
     })();
 
     (function mobile() {
         if (!isMobile && !isEmbed) return;
 
-        /** @type {HTMLElement} */
-        let customListMenu = null;
-
-        /**
-         * @param {HTMLElement} menu
-         * @returns {HTMLElement}
-         */
-        function findItem(menu) {
-            return (
-                find(menu, "[role=menuitem]") ||
-                find(menu, "[role=listitem]") ||
-                find(menu, "ytm-menu-service-item-renderer")
-            );
-        }
+        let menuStep = 0;
 
         /**
          * @param {HTMLElement} container
+         * @param {HTMLElement} item
          */
-        function customMenu(container) {
-            location.replace("#custom-q-bottom-menu");
-            customListMenu = container.cloneNode(true);
-            customListMenu.addEventListener("click", () => {
-                if (isEmbed) location.hash = "";
-                else history.back();
-            });
-
-            const item = findItem(customListMenu);
+        function customMenu(container, item) {
             const menu = item.parentElement;
-            const content = find(customListMenu, "[id*=content]");
-            const header = content.previousElementSibling;
-            const contentHeight = parseInt(content.style.maxHeight || 150);
-            const maxHeight = Math.min(contentHeight + 20, 250);
+            const content = find(container, "[style*='max-height']");
             const { items, preferredIndex } = listQualityToItem(item);
 
             menu.textContent = "";
             menu.append(...items);
-            header?.remove();
-            content.style.maxHeight = maxHeight + "px";
-            body.style.overflow = "hidden";
-            container.parentElement.parentElement.append(customListMenu);
 
             const preferred = items[preferredIndex];
             const preferredHeight = preferred.offsetHeight;
             const scrollTarget =
                 preferredHeight * preferredIndex -
-                maxHeight / 2 +
+                parseInt(content.style.maxHeight) / 2 +
                 preferredHeight / 2;
+
             content.scrollTo(0, scrollTarget);
+            resizeWindow();
         }
 
         function mobileQualityMenu() {
+            if (!settingsClicked) return;
+
             const container = element.m_bottom_container();
 
             if (container) {
-                settingsClicked = false;
+                const menuItem =
+                    find(container, "[role=menuitem]:not(button)") ||
+                    find(container, "[role=listitem]:not(button)") ||
+                    find(container, "ytm-menu-service-item-renderer");
 
-                const menuItem = findItem(container);
-                const item = parseItem({ menuItem });
-                item.addEventListener("click", () => customMenu(container));
-                menuItem.parentElement.append(item);
+                if (menuItem) {
+                    settingsClicked = false;
+                    const item = parseItem({ menuItem });
+                    item.addEventListener("click", (ev) => {
+                        menuStep = -1;
+                        ev.stopPropagation();
+                        customMenu(container, menuItem);
+                    });
+                    menuItem.parentElement.append(item);
+                }
             }
         }
 
         function mobileSetSettingsClicked(/** @type {MouseEvent} */ ev) {
             if (isVideoPage() && !element.m_bottom_container()) {
-                settingsClicked = !!ev.target.closest(
+                settingsClicked = !!ev.target.closest?.(
                     "player-top-controls .player-settings-icon, shorts-video ytm-bottom-sheet-renderer"
                 );
             }
         }
 
-        let menuStep = 0;
-
         function mobileSetOverride(ev) {
-            if (manualOverride || customListMenu) return;
+            if (manualOverride) return;
             if (!element.m_bottom_container()) menuStep = 0;
             if (menuStep++ >= 2) setManualOverride(ev, "[role=menuitem]");
         }
@@ -701,22 +736,14 @@
             if (isVideoPage() && ev.detail.type === "newdata") resetState();
         }
 
-        function mobileHandlePressBack() {
-            if (customListMenu) {
-                customListMenu = customListMenu.remove();
-                body.style.overflow = "";
-            }
-        }
-
         const videoIdRegex = /(?:shorts\/|watch\?v=|clip\/)([^#&?]*)/;
 
         /**
-         * @returns {boolean | string}
+         * @returns {string | boolean}
          */
         function getVideoId() {
-            const id1 = element.link().href.match(videoIdRegex);
-            const id2 = location.href.match(videoIdRegex);
-            return id1 && id2 && id1[1] === id2[1] && id1[1];
+            const id = element.link().href.match(videoIdRegex);
+            return !!id && location.href.includes(id[0]) && id[1];
         }
 
         function registerPlayer() {
@@ -745,12 +772,11 @@
         }
 
         window.addEventListener("click", mobileSetOverride, true);
-        window.addEventListener("popstate", mobileHandlePressBack);
         document.addEventListener("video-data-change", mobilePlayerUpdated);
 
         observer(() => {
             if (!isEmbed && isVideoPage()) registerPlayer();
-            if (settingsClicked) mobileQualityMenu();
+            mobileQualityMenu();
         });
     })();
 
@@ -760,7 +786,7 @@
         /**
          * @param {SVGElement} svg
          * @param {string} textLabel
-         * @param {Boolean} checkbox
+         * @param {Boolean} [checkbox]
          * @returns {{item: HTMLDivElement, content: HTMLDivElement}}
          */
         function createMenuItem(svg, textLabel, checkbox) {
@@ -776,32 +802,40 @@
          * @param {HTMLElement} player
          * @returns {HTMLElement}
          */
-        function premiumOption(item, player) {
+        function premiumOption(item, player, keepOpen) {
             const name = "preferred_premium";
             const toggle = find(item, "[role=button]") || item;
-            item.addEventListener("click", () => {
+            item.addEventListener("click", (ev) => {
+                if (keepOpen) ev.stopPropagation();
                 savePreferred(name, !options[name], player);
             });
             return togglePremium(toggle);
         }
 
-        function premiumMenu() {
+        /**
+         * @param {HTMLElement} player
+         * @returns {HTMLElement}
+         */
+        function premiumMenu(player) {
             return premiumOption(
                 createMenuItem(icons.premium, labels.premium, true).item,
-                element.movie_player()
+                player
             );
         }
 
-        function shortPremiumMenu() {
-            const tag = "ytd-toggle-menu-service-item-renderer";
+        /**
+         * @returns {HTMLElement}
+         */
+        function shortPremiumItem() {
             const item = parseItem({
-                menuItem: find(document, tag),
+                menuItem: find(body, "ytd-toggle-menu-service-item-renderer"),
                 label: labels.premium,
                 icon: icons.premium,
                 selected: false,
             });
+            item.classList.add("ythdp-toggle");
             find(item, ".toggle-label").textContent = "";
-            premiumOption(item, element.short_player());
+            premiumOption(item, element.short_player(), true);
             return item;
         }
 
@@ -809,7 +843,7 @@
          * @param {HTMLElement} content
          * @param {HTMLElement} player
          */
-        function qualityOption(content, player) {
+        function qualityOption(content, player, keepOpen) {
             const name = "preferred_quality";
             const text = document.createTextNode("");
 
@@ -817,6 +851,7 @@
             content.style.wordSpacing = "2rem";
             content.append("< ", text, " >");
             content.addEventListener("click", (ev) => {
+                if (keepOpen) ev.stopPropagation();
                 const threshold = content.clientWidth / 2;
                 const contentLeft = content.getBoundingClientRect().left;
                 const clickPos = ev.clientX - contentLeft;
@@ -834,33 +869,55 @@
             setTextQuality(text);
         }
 
-        function qualityMenu() {
+        /**
+         * @param {HTMLElement} player
+         * @returns {HTMLElement}
+         */
+        function qualityMenu(player) {
             const menu = createMenuItem(icons.quality, labels.quality);
 
             menu.item.style.cursor = "default";
             menu.content.style.fontSize = "130%";
 
-            qualityOption(menu.content, element.movie_player());
+            qualityOption(menu.content, player);
             return menu.item;
         }
 
         /**
-         * @param {HTMLElement} menuItem
          * @returns {HTMLElement}
          */
-        function shortQualityMenu(menuItem) {
-            const item = parseItem({ menuItem, selected: false });
-            const container = find(item, "yt-formatted-string:last-of-type");
+        function shortQualityItem() {
+            const menuItem = find(
+                body,
+                "ytd-menu-service-item-renderer, yt-list-item-view-model"
+            );
+            let item = parseItem({ menuItem, selected: false });
+            let button = item;
+
+            if (item.nodeName.toLowerCase() === "yt-list-item-view-model") {
+                const oldItem = item;
+                item = item.cloneNode(true);
+                button = find(item, "button");
+                oldItem.remove();
+            }
+
+            const container = find(
+                item,
+                "yt-formatted-string:last-of-type, [role=text]:last-of-type"
+            );
             const option = document.createElement("div");
 
-            item.style.userSelect = "none";
-            item.style.cursor = "default";
+            item.firstElementChild.style.userSelect = button.style.userSelect =
+                "none";
+            item.firstElementChild.style.cursor = button.style.cursor =
+                "default";
             container.append(option);
             container.style.minWidth = "130px";
-            option.style.margin = container.style.margin = "0 auto";
+            container.style.margin = "0 auto";
+            option.style.margin = "0 0 0 auto";
             option.style.width = "fit-content";
 
-            qualityOption(option, element.short_player());
+            qualityOption(option, element.short_player(), true);
             return item;
         }
 
@@ -879,21 +936,56 @@
                     resetState();
                     addVideoListener(player);
                 }
+            } else {
+                /** Special case for c4-player  */
+                const player = document.getElementById("c4-player");
+                if (player) attachDesktopSettings(player);
             }
         }
 
-        function attachShortMenuItem() {
-            const menu = isVideoPage("shorts") && element.popup_menu();
-            if (menu && !find(menu.parentElement, `[${proxyName}]`)) {
-                menu.parentElement.append(
-                    shortPremiumMenu(),
-                    shortQualityMenu(menu)
-                );
+        function attachShortMenuItem(/** @type {MouseEvent} */ ev) {
+            if (isVideoPage("shorts") && ev.target.closest("#menu-button")) {
+                retry(() => {
+                    const menu = element.popup();
+                    if (!menu) return false;
+                    const items = [shortPremiumItem(), shortQualityItem()];
+                    if (!menu.contains(items[0])) menu.append(...items);
+                });
+                window.removeEventListener("click", attachShortMenuItem);
             }
         }
 
-        if (options.show_ui) {
+        if (options.show_ui && !isEmbed) {
             window.addEventListener("click", attachShortMenuItem);
+        }
+        /**
+         * @param {HTMLElement} player
+         */
+        async function mountSettings(player) {
+            const settings = find(player, ".ytp-settings-menu");
+
+            if (settings) {
+                settings.addEventListener("click", setOverride, true);
+
+                if (options.show_ui) {
+                    const items = [premiumMenu(player), qualityMenu(player)];
+                    const panel = find(settings, ".ytp-panel-menu");
+                    panel.append(...items);
+                    if (panel.contains(items[0])) return;
+                } else return;
+
+                settings.removeEventListener("click", setOverride, true);
+            }
+
+            throw new Error("Not mounted.");
+        }
+
+        /**
+         * @param {HTMLElement} player
+         */
+        function attachDesktopSettings(player) {
+            addVideoListener(player);
+            retry(() => mountSettings(player));
         }
 
         observer((_, observe) => {
@@ -901,17 +993,12 @@
             const shortPlayer = element.short_player();
 
             if (shortPlayer) addVideoListener(shortPlayer);
-            if (!moviePlayer) return;
-
-            observe.disconnect();
-            addVideoListener(moviePlayer);
-            document.addEventListener("yt-player-updated", playerUpdated);
-            const panelSettings = options.show_ui && element.panel_settings();
-
-            if (panelSettings) {
-                panelSettings.append(premiumMenu(), qualityMenu());
-                element.settings().addEventListener("click", setOverride, true);
+            if (moviePlayer) {
+                observe.disconnect();
+                attachDesktopSettings(moviePlayer);
             }
         });
+
+        document.addEventListener("yt-player-updated", playerUpdated);
     })();
 })();

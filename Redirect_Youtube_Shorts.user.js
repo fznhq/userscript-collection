@@ -21,10 +21,11 @@
 // @description:es     Redirige automáticamente YouTube Shorts al reproductor normal sin recargar la página
 // @description:de     Leitet YouTube Shorts automatisch zum normalen Videoplayer um, ohne die Seite neu zu laden
 // @description:ru     Автоматически перенаправляет YouTube Shorts в обычный видеоплеер без перезагрузки страницы
-// @version            2.1.1
+// @version            3.1.1
 // @run-at             document-start
 // @inject-into        page
 // @match              https://www.youtube.com/*
+// @match              https://m.youtube.com/*
 // @exclude            https://*.youtube.com/live_chat*
 // @exclude            https://*.youtube.com/embed*
 // @exclude            https://*.youtube.com/tv*
@@ -35,38 +36,72 @@
 // @namespace          https://github.com/fznhq
 // @homepageURL        https://github.com/fznhq/userscript-collection
 // @homepage           https://github.com/fznhq/userscript-collection
+// @compatible         firefox
+// @compatible         chrome
+// @compatible         safari
+// @compatible         opera
+// @compatible         edge
 // @license            GNU GPLv3
 // ==/UserScript==
 
 (function () {
+    "use strict";
+    
     if (location.pathname.startsWith("/shorts")) {
         return location.replace(location.href.replace("/shorts/", "/watch?v="));
     }
 
+    const isMobile = location.host === "m.youtube.com";
+    const shortsIdRegex = /shorts\/([^#&?]*)/;
+    const anchor = document.createElement("a");
+
     /**
      * @param {object} obj
      * @param {string} target
+     * @param {any} [value]
+     * @param {boolean} [parent]
      * @returns {any}
      */
-    function dig(obj, target) {
-        if (obj && typeof obj === "object") {
-            if (target in obj && !dig(obj[target], target)) return obj;
-            for (const k in obj) {
-                const result = dig(obj[k], target);
-                if (result !== undefined) return result;
+    function dig(obj, target, value, parent, _parent_obj) {
+        if (!obj || typeof obj !== "object") return;
+
+        if (target in obj) {
+            if (value ? obj[target] === value : !dig(obj[target], target)) {
+                const output = (parent && _parent_obj) || obj;
+                if (!parent || output.reelWatchEndpoint) return output;
             }
+        }
+
+        for (const k in obj) {
+            const result = dig(obj[k], target, value, parent, obj);
+            if (result !== undefined) return result;
         }
     }
 
     /**
      * @param {HTMLAnchorElement} element
+     * @param {string} id
      * @returns {object | undefined}
      */
-    function findShortData(element) {
+    function findData(element, id) {
         while (element && element.tagName !== "YTD-APP") {
-            const data = dig(element.data, "reelWatchEndpoint");
+            const data = dig(element.data, "videoId", id, true);
             if (data) return data;
             element = element.parentElement;
+        }
+    }
+
+    /**
+     * @param {object} data
+     * @param {string} id
+     */
+    function replaceState(data, id) {
+        if (data && data.reelWatchEndpoint.videoId) {
+            const metadata = dig(data, "url");
+            metadata.url = "/watch?v=" + id;
+            metadata.webPageType = "WEB_PAGE_TYPE_WATCH";
+            data.watchEndpoint = { videoId: id };
+            data.reelWatchEndpoint = {};
         }
     }
 
@@ -74,34 +109,55 @@
      * @param {string} id
      */
     function redirectShorts(id) {
-        const elements = document.querySelectorAll(`a[href*="${id}"]`);
+        for (const element of document.querySelectorAll(`a[href*="${id}"]`)) {
+            replaceState(findData(element, id), id);
+            element.href = "/watch?v=" + id;
+        }
+    }
 
-        for (const element of elements) {
-            const command = findShortData(element);
-            const url = (element.href = `/watch?v=${id}`);
+    /**
+     * @param {string} url
+     */
+    function redirectShortsMobile(url) {
+        document.body.append(anchor);
+        anchor.href = url.replace("/shorts/", "/watch?v=");
+        anchor.click();
+        anchor.remove();
+    }
 
-            if (command && command.reelWatchEndpoint.videoId === id) {
-                const metadata = dig(command, "url");
-                metadata.url = url;
-                metadata.webPageType = "WEB_PAGE_TYPE_WATCH";
-                command.watchEndpoint = { videoId: id };
-                command.reelWatchEndpoint = {};
+    function handleShorts(/** @type {MouseEvent} */ ev) {
+        const shorts = ev.target.closest?.("a[href^='/shorts/']");
+
+        if (shorts) {
+            if (isMobile) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                redirectShortsMobile(shorts.href);
+            } else {
+                redirectShorts(shorts.href.match(shortsIdRegex)[1]);
             }
         }
     }
 
-    const idRegex = /shorts\/([^#&?]*)/;
+    function NavigationHandler(/** @type {CustomEvent} */ ev) {
+        const endpoint = ev.detail?.endpoint;
+        const id = endpoint?.reelWatchEndpoint?.videoId;
 
-    function handleShorts(/** @type {MouseEvent} */ ev) {
-        /** @type {HTMLElement} */
-        const target = ev.target;
-
-        if (target.closest) {
-            const url = target.closest("a[href*='/shorts/']");
-            if (url) redirectShorts(url.href.match(idRegex)[1]);
+        if (id) {
+            const target = document.querySelector("a[href='/']");
+            if (target && target.data) {
+                replaceState(endpoint, id);
+                const originalState = target.data;
+                target.data = endpoint;
+                target.href = "/watch?v=" + id;
+                target.click();
+                target.data = originalState;
+                target.href = "/";
+            }
         }
     }
 
+    window.addEventListener("yt-navigate-start", NavigationHandler, true);
     window.addEventListener("click", handleShorts, true);
-    window.addEventListener("mouseover", handleShorts, true);
+    if (!isMobile) window.addEventListener("mouseover", handleShorts, true);
 })();
