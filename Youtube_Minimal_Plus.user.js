@@ -1,324 +1,1153 @@
 // ==UserScript==
-// @name          Minimal YouTube
-// @version       1.0.0
-// @description   A minimal YouTube experience with a customizable interface.
-// @run-at        document-start
-// @match         https://www.youtube.com/*
-// @exclude       https://*.youtube.com/live_chat*
-// @exclude       https://*.youtube.com/embed*
-// @exclude       https://*.youtube.com/tv*
-// @grant         GM.getValue
-// @grant         GM.setValue
-// @updateURL     https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
-// @downloadURL   https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
-// @author        Vishwamz (https://github.com/Vishwamz)
-// @collaborator  Fznhq
-// @namespace     https://github.com/fznhq
-// @homepageURL   https://github.com/fznhq/userscript-collection
-// @homepage      https://github.com/fznhq/userscript-collection
-// @license       GNU GPLv3
+// @name               YouTube Minimal Plus
+// @name:en            YouTube Minimal Plus
+// @description        Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
+// @description:en     Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
+// @version            2.0.0
+// @run-at             document-body
+// @inject-into        content
+// @match              https://www.youtube.com/*
+// @exclude            https://*.youtube.com/live_chat*
+// @exclude            https://*.youtube.com/embed*
+// @exclude            https://*.youtube.com/tv*
+// @icon               https://www.google.com/s2/favicons?sz=64&domain=youtube.com
+// @grant              GM.getValue
+// @grant              GM.setValue
+// @updateURL          https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
+// @downloadURL        https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
+// @author             Vishwamz (https://github.com/Vishwamz)
+// @collaborator       Fznhq
+// @namespace          https://github.com/fznhq
+// @homepageURL        https://github.com/fznhq/userscript-collection
+// @homepage           https://github.com/fznhq/userscript-collection
+// @compatible         firefox
+// @compatible         chrome
+// @compatible         safari
+// @compatible         opera
+// @compatible         edge
+// @license            GNU GPLv3
 // ==/UserScript==
 
-(function () {
+(async function () {
     "use strict";
 
+    if (
+        typeof GM === "undefined" ||
+        typeof GM.getValue !== "function" ||
+        typeof GM.setValue !== "function"
+    ) {
+        throw new Error(
+            "[YouTube Minimal Plus] requires GM.getValue and GM.setValue support."
+        );
+    }
+
+    const html = document.documentElement;
+    const body = document.body;
+
+    let popup = false;
+    let isHome = false;
+
+    /**
+     * @typedef {object} Option
+     * @property {string} key
+     * @property {string | SVGElement} [icon]
+     * @property {string} label
+     * @property {boolean} value
+     * @property {() => void} [onUpdate]
+     * @property {Record<string, Option>} [sub]
+     */
+
+    /**
+     * Options must be changed via popup menu,
+     * just press (b) to open the menu
+     */
+    const subIcon = `{"svg":{"clip-rule":"evenodd","fill-rule":"evenodd","stroke-linejoin":"round","stroke-miterlimit":"2"},"path":{"d":"M10.211 7.155A.75.75 0 0 0 9 7.747v8.501a.75.75 0 0 0 1.212.591l5.498-4.258a.746.746 0 0 0-.001-1.183zm.289 7.563V9.272l3.522 2.719z","fill-rule":"nonzero"}}`;
     const options = {
         minimal_homepage: {
-            label: "Minimal Homepage",
+            icon: `{"path":{"d":"M12 3 2 12h3v9h6v-6h2v6h6v-9h3L12 3zm5 16h-2v-6H9v6H7v-7.81l5-4.5 5 4.5V19z"}}`,
+            label: "Minimal Homepage;", // Remove ";" to set your own label.
             value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"></path></svg>`,
+            onUpdate() {
+                applyStyles();
+            },
+            sub: {
+                quick_links: {
+                    label: "Quick Links;", // Remove ";" to set your own label.
+                    value: true,
+                    onUpdate() {
+                        applyStyles();
+                    },
+                },
+            },
         },
-        hide_comments: {
-            label: "Hide Comments",
+        hide_shorts: {
+            icon: `{"path":{"d":"M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 0 0-2.5-6.69 3.7 3.7 0 0 0-1.86.5L6 6.94a3.74 3.74 0 0 0 .23 6.74l1.2.5L6 14.94a3.74 3.74 0 0 0 4.36 6.19L18 17.06a3.74 3.74 0 0 0-.23-6.74zM10 14.65v-5.3L15 12l-5 2.65z"}}`,
+            label: "Hide Shorts;", // Remove ";" to set your own label.
             value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21.99 4c0-1.1-.89-2-1.99-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14l4 4-.01-18zM18 14H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"></path></svg>`,
-        },
-        hide_secondary: {
-            label: "Hide Recommendations",
-            value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 18h11v-2H4v2zm0-5h11v-2H4v2zm0-5h11V6H4v2zm14 1.5v9l6-4.5z"></path></svg>`,
+            onUpdate() {
+                applyStyles();
+            },
         },
         hide_related: {
-            label: "Hide Related Videos",
+            icon: `{"path":{"d":"M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H8V4h12v12zM12 5.5v9l6-4.5-6-4.5z"}}`,
+            label: "Hide Recommended Videos;", // Remove ";" to set your own label.
             value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"></path></svg>`,
+            onUpdate() {
+                applyStyles();
+            },
+        },
+        hide_comments: {
+            icon: `{"path":{"d":"M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12zM7 9h10v2H7V9zm0-3h10v2H7V6zm0 6h7v2H7v-2z"}}`,
+            label: "Hide Comments;", // Remove ";" to set your own label.
+            value: true,
+            onUpdate() {
+                applyStyles();
+            },
         },
         hide_sidebar: {
-            label: "Hide Sidebar",
+            icon: `{"path":{"d":"M21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM8 19H3V5h5v14zm13 0H10V5h11v14z"}}`,
+            label: "Hide Sidebar;", // Remove ";" to set your own label.
             value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"></path></svg>`,
+            onUpdate() {
+                applyStyles();
+            },
         },
         hide_top_bar_buttons: {
-            label: "Hide Top Bar Buttons",
+            icon: `{"path":{"d":"M3 5v14h18V5H3zm16 2v2H5V7h14zM5 17v-6h14v6H5zm10-9h2V6h-2v2zm-3 0h2V6h-2v2z"}}`,
+            label: "Hide Top Bar Buttons;", // Remove ";" to set your own label.
             value: true,
-            icon: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 6H3V5h18v1zm-2 4H5v1h14v-1zm2 4H3v1h18v-1z"></path></svg>`,
+            onUpdate() {
+                applyStyles();
+            },
+        },
+        hide_clutter: {
+            icon: `{"path":{"d":"M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z"}}`,
+            label: "Hide AI & Promos;", // Remove ";" to set your own label.
+            value: true,
+            onUpdate() {
+                applyStyles();
+            },
         },
     };
 
-    const policyOptions = { createHTML: (html) => html.trim() };
-    const policy = window.trustedTypes
-        ? window.trustedTypes.createPolicy("ytmp-policy", policyOptions)
-        : policyOptions;
+    const quickLinks = [
+        {
+            label: "Subscriptions",
+            href: "/feed/subscriptions",
+            path: "M4 6h16v2H4zm2-4h12v2H6zm14 8H4c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2zm0 10H4v-8h16v8zm-10-7.27L16 16l-6 3.27v-6.54z",
+        },
+        {
+            label: "Watch Later",
+            href: "/playlist?list=WL",
+            path: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67V7z",
+        },
+        {
+            label: "Playlists",
+            href: "/feed/playlists",
+            path: "M3 10h11v2H3v-2zm0-4h11v2H3V6zm0 8h7v2H3v-2zm13-1v8l6-4-6-4z",
+        },
+        {
+            label: "History",
+            href: "/feed/history",
+            path: "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z",
+        },
+    ];
 
-    function create(html) {
-        const container = document.createElement("div");
-        container.innerHTML = policy.createHTML(html.replace(/>\s+</g, "><"));
-        return container.firstElementChild;
+    /**
+     * @param {string} name
+     * @param {Record<string, string | number | boolean>} [attributes]
+     * @param {Node[]} [append]
+     * @returns {SVGElement}
+     */
+    function createNS(name, attributes = {}, append = []) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", name);
+        for (const k in attributes) el.setAttributeNS(null, k, attributes[k]);
+        return (el.append(...append), el);
     }
 
-    const menuItems = {};
-    const popup = createPopup();
-    const homeContainer = createHomeContainer();
+    /**
+     * @param {Option} option
+     * @param {boolean} value
+     * @returns {boolean}
+     */
+    function saveOption(option, value) {
+        GM.setValue(option.key, value);
+        return (option.value = value);
+    }
 
-    async function loadOptions() {
-        for (const key in options) {
-            options[key].value = await GM.getValue(key, options[key].value);
+    /**
+     * @param {Option} option
+     * @param {string} name
+     * @param {string} [subName]
+     * @returns {Promise<boolean>}
+     */
+    async function readOptionValue(option, name, subName) {
+        if (name === "hide_related" && !subName) {
+            const saved = await GM.getValue(option.key);
+            if (saved !== undefined) return saved;
+            return GM.getValue("hide_secondary", option.value);
+        }
+        return GM.getValue(option.key, option.value);
+    }
+
+    /**
+     * @param {string} name
+     * @param {string} [subName]
+     * @returns {Promise<void>}
+     */
+    async function loadOption(name, subName) {
+        const key = subName ? `${name}_sub_${subName}` : name;
+        const keyLabel = `label_${key}`;
+
+        /** @type {Option} */
+        const option = subName ? options[name].sub[subName] : options[name];
+        option.key = key;
+        option.value = await readOptionValue(option, name, subName);
+
+        let label = option.label;
+        if (label.endsWith(";")) label = await GM.getValue(keyLabel, label);
+        else GM.setValue(keyLabel, label);
+        option.label = label.replace(/;$/, "");
+
+        const icon = JSON.parse(option.icon || subIcon);
+        const svgAttrs = {
+            viewBox: "0 0 24 24",
+            width: "24",
+            height: "24",
+            ...icon.svg,
+        };
+        option.icon = createNS("svg", svgAttrs, [createNS("path", icon.path)]);
+    }
+
+    for (const name in options) {
+        await loadOption(name);
+        for (const subName in options[name].sub) {
+            await loadOption(name, subName);
         }
     }
 
-    function saveOption(key, value) {
-        options[key].value = value;
-        GM.setValue(key, value);
-    }
-
-    const prefix = "ytmp-";
-    const attrId = "-" + Date.now().toString(36).slice(-4);
-    const attr = {
-        is_homepage: "is-homepage",
-        minimal_homepage: "minimal-homepage",
-        hide_comments: "hide-comments",
-        hide_secondary: "hide-secondary",
-        hide_related: "hide-related",
-        hide_sidebar: "hide-sidebar",
-        hide_top_bar_buttons: "hide-top-bar-buttons",
+    const uniqueNumber = Date.now() + Math.round(Math.random() * 1e13);
+    const uniqueChar = "u" + uniqueNumber.toString(16);
+    const customClasses = {
+        "ytc-popup-container": "p" + uniqueChar,
+        "ytc-menu": "m" + uniqueChar,
+        "ytc-home": "h" + uniqueChar,
     };
 
-    function setHtmlAttr(attrName, state) {
-        document.documentElement.toggleAttribute(
-            prefix + attrName + attrId,
-            state
+    /**
+     * @param {string} value
+     * @returns {string}
+     */
+    function applyCustomClasses(value) {
+        for (const name in customClasses) {
+            value = value.replace(
+                new RegExp(name, "g"),
+                customClasses[name]
+            );
+        }
+        return value;
+    }
+
+    /**
+     * @param {string} className
+     * @param {Node[]} [append]
+     * @returns {HTMLDivElement}
+     */
+    function createDiv(className, append = []) {
+        const el = document.createElement("div");
+        const mapped = applyCustomClasses(className);
+        el.className =
+            mapped[0] === " "
+                ? mapped.trim()
+                : "ytp-menuitem" + (mapped ? "-" + mapped : "");
+        return (el.append(...append), el);
+    }
+
+    /**
+     * @param {string} tag
+     * @param {Record<string, string | boolean>} [attributes]
+     * @param {Node[]} [append]
+     * @returns {HTMLElement}
+     */
+    function createEl(tag, attributes = {}, append = []) {
+        const el = document.createElement(tag);
+        for (const key in attributes) {
+            const value = attributes[key];
+            if (value === false) continue;
+            if (key === "class") {
+                el.className = applyCustomClasses(String(value));
+            } else if (value === true) {
+                el.setAttribute(key, "");
+            } else {
+                el.setAttribute(key, value);
+            }
+        }
+        return (el.append(...append), el);
+    }
+
+    /**
+     * @param {KeyboardEvent} [ev]
+     * @returns {boolean}
+     */
+    function isActiveEditable(ev) {
+        const targets = [document.activeElement, ev?.composedPath?.()[0]];
+        return targets.some(
+            (el) =>
+                !!el &&
+                (el.tagName === "TEXTAREA" ||
+                    el.tagName === "INPUT" ||
+                    el.tagName === "SELECT" ||
+                    el.isContentEditable)
         );
+    }
+
+    const attrName = "ytmp-" + uniqueChar;
+    const attr = {
+        is_home: "is-home",
+        minimal_home: "minimal-home",
+        quick_links: "quick-links",
+        hide_shorts: "hide-shorts",
+        hide_related: "hide-related",
+        hide_comments: "hide-comments",
+        hide_sidebar: "hide-sidebar",
+        hide_top_bar: "hide-top-bar",
+        hide_clutter: "hide-clutter",
+    };
+
+    const style = (document.head || html).appendChild(
+        document.createElement("style")
+    );
+    style.textContent = /*css*/ `
+        /* Popup menu — matches YouTube Theater Plus */
+        .ytc-popup-container {
+            position: fixed;
+            inset: 0;
+            z-index: 9000;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .ytc-menu.ytp-panel-menu {
+            background: var(--yt-sys-color-baseline--base-background, var(--yt-spec-base-background, #0f0f0f));
+            width: 400px;
+            max-width: calc(100vw - 24px);
+            font-size: 120%;
+            padding: 10px;
+            border-radius: 12px;
+            box-sizing: border-box;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1)) !important;
+            fill: currentColor !important;
+        }
+
+        .ytc-menu .ytp-menuitem-label .ytp-menuitem-icon {
+            display: inline-block;
+            padding: 0 10px 0 0;
+            margin-left: -10px;
+        }
+
+        .ytc-menu .ytp-menuitem-toggle-checkbox::after {
+            background: #fff !important;
+        }
+
+        .ytc-menu [aria-checked=false] .ytp-menuitem-toggle-checkbox {
+            background: #5b5b5b !important;
+        }
+
+        /* Zero-specificity fallback before YouTube's www-player.css loads */
+        :where(.ytc-menu) {
+            display: block;
+            font-family: "Roboto", "Arial", sans-serif;
+            line-height: normal;
+        }
+
+        :where(.ytc-menu .ytp-menuitem) {
+            display: flex;
+            align-items: center;
+            min-height: 40px;
+            padding: 0 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        :where(.ytc-menu .ytp-menuitem:hover) {
+            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.16));
+        }
+
+        :where(.ytc-menu .ytp-menuitem-icon) {
+            width: 24px;
+            height: 24px;
+            padding: 8px 12px 8px 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        :where(.ytc-menu .ytp-menuitem-label) {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            font-size: 13px;
+            font-weight: 500;
+            padding-right: 12px;
+        }
+
+        :where(.ytc-menu .ytp-menuitem-content) {
+            display: flex;
+            align-items: center;
+            margin-left: auto;
+            padding-right: 4px;
+        }
+
+        :where(.ytc-menu .ytp-menuitem-toggle-checkbox) {
+            height: 14px;
+            width: 36px;
+            border-radius: 14px;
+            background: #f00;
+            position: relative;
+            transition: background 0.15s ease;
+        }
+
+        :where(.ytc-menu .ytp-menuitem-toggle-checkbox::after) {
+            content: "";
+            position: absolute;
+            top: -3px;
+            left: 0;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            box-shadow: 0 1px 5px rgba(0, 0, 0, 0.4);
+            transform: translateX(16px);
+            transition: transform 0.08s cubic-bezier(0.4, 0, 1, 1);
+        }
+
+        :where(.ytc-menu [aria-checked=false] .ytp-menuitem-toggle-checkbox::after) {
+            transform: translateX(0);
+        }
+
+        /* Minimal homepage (preserves popups, miniplayer, and masthead controls) */
+        html[is-home][minimal-home],
+        html[is-home][minimal-home] body {
+            overflow: hidden !important;
+        }
+
+        html[is-home][minimal-home] ytd-browse[page-subtype="home"] {
+            display: none !important;
+        }
+
+        html[is-home][minimal-home] #masthead-container #background {
+            background: transparent !important;
+            backdrop-filter: none !important;
+            border: none !important;
+        }
+
+        html[is-home][minimal-home] #masthead-container #center,
+        html[is-home][minimal-home] #masthead-container ytd-topbar-logo-renderer {
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+
+        html[is-home][minimal-home] .ytc-home {
+            display: flex !important;
+        }
+
+        .ytc-home {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1999;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            box-sizing: border-box;
+            background-color: var(--yt-sys-color-baseline--base-background, var(--yt-spec-base-background, #0f0f0f));
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            font-family: "Roboto", "Arial", sans-serif;
+        }
+
+        html[dark] .ytc-home {
+            background-image: radial-gradient(ellipse 55% 40% at 50% 42%, rgba(255, 0, 51, 0.085), rgba(255, 60, 100, 0.025) 55%, transparent 80%);
+        }
+
+        html:not([dark]) .ytc-home {
+            background-image: radial-gradient(ellipse 55% 40% at 50% 42%, rgba(255, 0, 51, 0.055), rgba(0, 0, 0, 0.015) 55%, transparent 80%);
+        }
+
+        .ytc-home-inner {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            width: 100%;
+            max-width: 620px;
+            margin-top: -6vh;
+        }
+
+        .ytc-home-logo {
+            display: block;
+            width: 184px;
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            filter: drop-shadow(0 6px 24px rgba(255, 0, 51, 0.14));
+            text-decoration: none;
+        }
+
+        .ytc-home-form {
+            display: flex;
+            align-items: center;
+            width: min(580px, calc(100vw - 32px));
+            height: 48px;
+            border-radius: 24px;
+            border: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.25));
+            background: var(--ytd-searchbox-background, rgba(128, 128, 128, 0.08));
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+            overflow: hidden;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .ytc-home-form:focus-within {
+            border-color: var(--yt-spec-call-to-action, #3ea6ff);
+            box-shadow: 0 6px 28px rgba(0, 0, 0, 0.2), 0 0 0 3px rgba(62, 166, 255, 0.16);
+        }
+
+        .ytc-home-input {
+            flex: 1;
+            min-width: 0;
+            height: 100%;
+            padding: 0 8px 0 22px;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            font-size: 16px;
+            font-family: inherit;
+        }
+
+        .ytc-home-input::placeholder {
+            color: var(--yt-spec-text-secondary, #8e8e8e);
+        }
+
+        .ytc-home-clear {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            margin-right: 2px;
+            padding: 0;
+            border: none;
+            border-radius: 50%;
+            background: transparent;
+            color: var(--yt-spec-text-secondary, #aaa);
+            fill: currentColor;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .ytc-home-clear[hidden] {
+            display: none;
+        }
+
+        .ytc-home-clear:hover {
+            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.18));
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+        }
+
+        .ytc-home-submit {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 58px;
+            height: 100%;
+            padding: 0 4px 0 0;
+            border: none;
+            border-left: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.2));
+            background: var(--yt-spec-badge-chip-background, rgba(128, 128, 128, 0.12));
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            fill: currentColor;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+
+        .ytc-home-submit:hover {
+            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.24));
+        }
+
+        .ytc-home-links {
+            display: none;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        html[quick-links] .ytc-home-links {
+            display: flex;
+        }
+
+        .ytc-home-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.2));
+            background: var(--yt-spec-badge-chip-background, rgba(128, 128, 128, 0.1));
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            fill: currentColor;
+            font-size: 13px;
+            font-weight: 500;
+            text-decoration: none;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+        }
+
+        .ytc-home-chip:hover {
+            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.22));
+            border-color: var(--yt-spec-20-percent-layer, rgba(128, 128, 128, 0.35));
+            transform: translateY(-1px);
+        }
+
+        .ytc-home-hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 7px 14px;
+            border: 1px solid transparent;
+            border-radius: 999px;
+            background: transparent;
+            color: var(--yt-spec-text-secondary, #8e8e8e);
+            font-size: 12px;
+            font-family: inherit;
+            cursor: pointer;
+            opacity: 0.72;
+            white-space: nowrap;
+            transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .ytc-home-hint:hover {
+            opacity: 1;
+            background: var(--yt-spec-badge-chip-background, rgba(128, 128, 128, 0.12));
+            border-color: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.2));
+        }
+
+        /* Hide Shorts */
+        html[hide-shorts] ytd-reel-shelf-renderer,
+        html[hide-shorts] ytd-rich-shelf-renderer[is-shorts],
+        html[hide-shorts] ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts], yt-reel-shelf-renderer),
+        html[hide-shorts] grid-shelf-view-model:has(a[href^="/shorts/"]),
+        html[hide-shorts] ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+        html[hide-shorts] ytd-video-renderer:has(a[href^="/shorts/"]),
+        html[hide-shorts] ytd-grid-video-renderer:has(a[href^="/shorts/"]),
+        html[hide-shorts] ytd-compact-video-renderer:has(a[href^="/shorts/"]),
+        html[hide-shorts] yt-lockup-view-model:has(a[href^="/shorts/"]),
+        html[hide-shorts] ytd-guide-entry-renderer:has(a[href^="/shorts"], a[title="Shorts"]),
+        html[hide-shorts] ytd-mini-guide-entry-renderer:has(a[href^="/shorts"], a[aria-label="Shorts"]),
+        html[hide-shorts] ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+        html[hide-shorts] yt-tab-shape:has([title="Shorts"]),
+        html[hide-shorts] yt-chip-cloud-chip-renderer:has([title="Shorts"]) {
+            display: none !important;
+        }
+
+        /* Hide Recommended Videos (keeps playlists, live chat, and expanded panels) */
+        html[hide-related] #related,
+        html[hide-related] ytd-watch-grid #bottom-grid,
+        html[hide-related] #movie_player .ytp-fullscreen-grid,
+        html[hide-related] #movie_player .ytp-fullscreen-grid-stills-container,
+        html[hide-related] #movie_player .ytp-fullscreen-grid-hover-overlay,
+        html[hide-related] #movie_player .ytp-fullscreen-grid-expand-button,
+        html[hide-related] #movie_player .ytp-endscreen-content,
+        html[hide-related] #movie_player .ytp-modern-endscreen-content,
+        html[hide-related] #movie_player .videowall-endscreen,
+        html[hide-related] ytd-watch-flexy #secondary:not(:has(
+            ytd-playlist-panel-renderer:not([hidden]),
+            ytd-live-chat-frame:not([collapsed]):not([hidden]),
+            #panels ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]
+        )) {
+            display: none !important;
+        }
+
+        /* Hide Comments */
+        html[hide-comments] #comments,
+        html[hide-comments] ytd-comments,
+        html[hide-comments] #comment-teaser {
+            display: none !important;
+        }
+
+        /* Hide Sidebar */
+        html[hide-sidebar] ytd-app {
+            --ytd-persistent-guide-width: 0px !important;
+            --ytd-mini-guide-width: 0px !important;
+        }
+
+        html[hide-sidebar] #guide,
+        html[hide-sidebar] tp-yt-app-drawer,
+        html[hide-sidebar] ytd-mini-guide-renderer,
+        html[hide-sidebar] #guide-button {
+            display: none !important;
+        }
+
+        html[hide-sidebar] ytd-page-manager.ytd-app {
+            margin-left: 0 !important;
+        }
+
+        html[hide-sidebar] ytd-browse[role="main"] ytd-playlist-header-renderer:not([hidden]),
+        html[hide-sidebar] ytd-browse[role="main"] yt-page-header-renderer:not([hidden]),
+        html[hide-sidebar] ytd-browse[role="main"] ytd-tabbed-page-header:not([hidden]) {
+            left: 0 !important;
+        }
+
+        /* Hide Top Bar Buttons */
+        html[hide-top-bar] #voice-search-button,
+        html[hide-top-bar] .ytSearchboxComponentVoiceSearchWrapper,
+        html[hide-top-bar] .ytd-masthead #end > ytd-button-renderer,
+        html[hide-top-bar] .ytd-masthead #end #buttons,
+        html[hide-top-bar] #country-code {
+            display: none !important;
+        }
+
+        /* Hide AI & Promos (preserves creator chapters) */
+        html[hide-clutter] yt-ask-button-view-model,
+        html[hide-clutter] .flexible-item-buttons:has(yt-ask-button-view-model),
+        html[hide-clutter] yt-button-view-model:has([aria-label*="Ask"]),
+        html[hide-clutter] ytd-button-renderer:has([aria-label*="Ask"]),
+        html[hide-clutter] ytd-expandable-metadata-renderer[has-video-summary],
+        html[hide-clutter] .ytSearchboxComponentAiSuggestionsContainer,
+        html[hide-clutter] ytd-merch-shelf-renderer,
+        html[hide-clutter] ytd-ticket-shelf-renderer,
+        html[hide-clutter] ytd-statement-banner-renderer,
+        html[hide-clutter] ytd-banner-promo-renderer,
+        html[hide-clutter] yt-mealbar-promo-renderer,
+        html[hide-clutter] tp-yt-paper-dialog:has(yt-mealbar-promo-renderer) {
+            display: none !important;
+        }
+
+        @media (max-width: 600px) {
+            .ytc-home-logo {
+                width: 150px;
+            }
+
+            .ytc-home-form {
+                height: 44px;
+            }
+
+            .ytc-home-submit {
+                width: 48px;
+            }
+
+            .ytc-home-chip {
+                padding: 7px 12px;
+                font-size: 12px;
+            }
+        }
+    `;
+
+    for (const key in attr) {
+        style.textContent = style.textContent.replace(
+            new RegExp(`\\[${attr[key]}\\]`, "g"),
+            `[${attrName}~="${attr[key]}"]`
+        );
+    }
+
+    style.textContent = applyCustomClasses(style.textContent);
+
+    const attrState = {};
+    const attrStateKeys = Object.values(attr);
+
+    /**
+     * @param {string} key
+     * @param {boolean} state
+     */
+    function setAttrValue(key, state) {
+        if (attrState[key] !== state) {
+            attrState[key] = state;
+            const values = attrStateKeys.filter((k) => attrState[k]);
+            html.setAttribute(attrName, values.join(" "));
+        }
+    }
+
+    /**
+     * @param {boolean} state
+     */
+    function setHomeState(state) {
+        isHome = state;
+        setAttrValue(attr.is_home, isHome);
     }
 
     function applyStyles() {
-        setHtmlAttr(attr.is_homepage, window.location.pathname === "/");
-        setHtmlAttr(attr.minimal_homepage, options.minimal_homepage.value);
-        setHtmlAttr(attr.hide_comments, options.hide_comments.value);
-        setHtmlAttr(attr.hide_secondary, options.hide_secondary.value);
-        setHtmlAttr(attr.hide_related, options.hide_related.value);
-        setHtmlAttr(attr.hide_sidebar, options.hide_sidebar.value);
-        setHtmlAttr(
-            attr.hide_top_bar_buttons,
-            options.hide_top_bar_buttons.value
+        setHomeState(location.pathname === "/");
+        setAttrValue(attr.minimal_home, options.minimal_homepage.value);
+        setAttrValue(
+            attr.quick_links,
+            options.minimal_homepage.value &&
+                options.minimal_homepage.sub.quick_links.value
         );
+        setAttrValue(attr.hide_shorts, options.hide_shorts.value);
+        setAttrValue(attr.hide_related, options.hide_related.value);
+        setAttrValue(attr.hide_comments, options.hide_comments.value);
+        setAttrValue(attr.hide_sidebar, options.hide_sidebar.value);
+        setAttrValue(attr.hide_top_bar, options.hide_top_bar_buttons.value);
+        setAttrValue(attr.hide_clutter, options.hide_clutter.value);
     }
 
-    function createMenuItem(key) {
-        const option = options[key];
-        const item = create(/*html*/ `
-            <div class="ytp-menuitem" aria-checked="${option.value}">
-                <div class="ytp-menuitem-icon">${option.icon}</div>
-                <div class="ytp-menuitem-label">${option.label}</div>
-                <div class="ytp-menuitem-content">
-                    <div class="ytp-menuitem-toggle-checkbox"></div>
-                </div>
-            </div>
-        `);
-        item.addEventListener("click", () => {
-            const value = !option.value;
-            item.setAttribute("aria-checked", value);
-            saveOption(key, value);
-            applyStyles();
-            showToast(`${option.label} ${value ? "enabled" : "disabled"}`);
-        });
-        return item;
+    /** @type {Record<string, HTMLDivElement>} */
+    const itemElements = {};
+    /** @type {Record<string, HTMLElement[]>} */
+    const subItems = {};
+
+    const panel = createDiv(" ytc-menu ytp-panel-menu");
+    const menu = createDiv(" ytc-popup-container", [panel]);
+
+    /**
+     * @param {string} name
+     * @param {boolean} checked
+     */
+    function toggleSub(name, checked) {
+        for (const item of subItems[name] || []) {
+            item.style.display = checked ? "" : "none";
+        }
     }
 
-    function createPopup() {
-        const container = create(/*html*/ `
-            <div class="yt-minimal-popup-container" style="display: flex;" role="dialog" aria-modal="true" tabindex="-1">
-                <div class="yt-minimal-menu ytp-panel-menu"></div>
-            </div>
-        `);
-        const menu = container.querySelector(".yt-minimal-menu");
+    /**
+     * @param {boolean} [nextState]
+     */
+    function togglePopupState(nextState) {
+        const show = nextState === undefined ? !popup : nextState;
+        if (show === popup) return;
+        popup = show;
+        if (popup) body.append(menu);
+        else menu.remove();
+    }
 
-        for (const key in options) {
-            menuItems[key] = menu.appendChild(createMenuItem(key));
+    (function initPopup() {
+        /**
+         * @param {Option} option
+         * @returns {HTMLDivElement}
+         */
+        function createItem(option) {
+            const isSub = option.key.includes("sub_");
+            const icon = isSub ? [] : [option.icon];
+            const label = isSub
+                ? [createDiv("icon", [option.icon]), option.label]
+                : [option.label];
+            const item = createDiv("", [
+                createDiv("icon", icon),
+                createDiv("label", label),
+                createDiv("content", [createDiv("toggle-checkbox")]),
+            ]);
+
+            item.setAttribute("aria-checked", String(option.value));
+            item.addEventListener("click", () => {
+                const checked = saveOption(option, !option.value);
+                item.setAttribute("aria-checked", String(checked));
+                if (!isSub) toggleSub(option.key, checked);
+                option.onUpdate?.();
+            });
+
+            itemElements[option.key] = item;
+            return panel.appendChild(item);
         }
 
-        container.addEventListener("click", (e) => {
-            if (e.target.contains(container)) togglePopup();
-        });
+        for (const name in options) {
+            const option = options[name];
+            createItem(option);
+            subItems[name] = [];
 
-        window.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && document.body.contains(container)) {
-                e.preventDefault();
-                togglePopup();
+            for (const subName in option.sub) {
+                subItems[name].push(createItem(option.sub[subName]));
             }
+
+            toggleSub(name, option.value);
+        }
+
+        window.addEventListener("click", (ev) => {
+            if (popup && !panel.contains(ev.target)) togglePopupState(false);
         });
-
-        return container;
-    }
-
-    function togglePopup() {
-        const body = document.body;
-        if (body.contains(popup)) popup.remove();
-        else body.append(popup);
-    }
+    })();
 
     function createHomeContainer() {
-        const container = create(/*html*/ `
-            <div class="home-container">
-                <div class="logo-full">
-                    <svg viewBox="0 0 90 20" class="style-scope yt-icon" style="pointer-events:none;display:block;width:100%;height:100%"><g class="style-scope yt-icon"><path d="M27.973 3.123A3.58 3.58 0 0 0 25.447.597C23.22 0 14.285 0 14.285 0S5.35 0 3.123.597A3.58 3.58 0 0 0 .597 3.123C0 5.35 0 10 0 10s0 4.65.597 6.877a3.58 3.58 0 0 0 2.526 2.526C5.35 20 14.285 20 14.285 20s8.935 0 11.162-.597a3.58 3.58 0 0 0 2.526-2.526C28.57 14.65 28.57 10 28.57 10s-.002-4.65-.597-6.877" fill="red" class="style-scope yt-icon"/><path d="M11.425 14.285 18.848 10l-7.423-4.285z" fill="#fff" class="style-scope yt-icon"/></g><g class="style-scope yt-icon"><path d="M34.602 13.004 31.395 1.418h2.798l1.124 5.252q.43 1.94.633 3.31h.082q.142-.981.633-3.291l1.164-5.27h2.799L37.38 13.003v5.557H34.6v-5.557z" class="style-scope yt-icon"/><path d="M41.47 18.194q-.847-.572-1.207-1.778-.356-1.206-.357-3.208V11.39q0-2.023.409-3.248.41-1.225 1.277-1.787.868-.562 2.279-.563 1.389 0 2.227.572t1.225 1.787q.39 1.218.389 3.239v1.818q-.001 2.004-.38 3.217-.376 1.217-1.224 1.778t-2.298.562q-1.495.002-2.34-.571m3.165-1.962q.235-.612.236-2.001v-3.902q0-1.349-.236-1.97-.235-.625-.828-.624-.572 0-.806.623-.236.625-.235 1.971v3.902q0 1.39.225 2.001.224.614.816.614.593 0 .828-.614m12.18 2.331H54.61l-.244-1.533h-.061q-.899 1.736-2.698 1.736-1.246 0-1.839-.816-.593-.819-.593-2.554V6.038h2.82v9.193q0 .839.184 1.195t.613.357q.367 0 .706-.226.337-.225.5-.571v-9.95h2.818z"/><path d="M64.476 3.688h-2.8v14.875h-2.758V3.688H56.12V1.42h8.356z"/><path d="M71.277 18.563H69.07l-.245-1.533h-.06q-.9 1.736-2.699 1.736-1.245 0-1.839-.816-.592-.819-.592-2.554V6.038h2.82v9.193q0 .839.183 1.195t.614.357q.367 0 .705-.226c.226-.15.39-.34.501-.571v-9.95h2.818zm9.332-10.524q-.257-1.185-.828-1.717-.57-.532-1.573-.532-.777 0-1.451.44-.675.44-1.042 1.155h-.021v-6.6h-2.717v17.776h2.329l.287-1.186h.06c.22.424.546.755.981 1.002q.654.367 1.451.367 1.43 0 2.105-1.317.675-1.318.675-4.118v-1.982q-.001-2.102-.256-3.288m-2.585 5.11q0 1.37-.113 2.145-.112.778-.378 1.103a.87.87 0 0 1-.715.327q-.349 0-.645-.165a1.23 1.23 0 0 1-.48-.489V8.96q.143-.51.492-.837c.23-.218.485-.327.755-.327a.76.76 0 0 1 .663.337q.236.338.327 1.133.092.797.092 2.268v1.615zm6.842.722q0 1.206.07 1.809.07.602.297.88.224.274.693.274.633 0 .868-.491.237-.492.257-1.634l2.431.143q.021.163.022.45-.001 1.735-.95 2.593-.95.858-2.686.859-2.085 0-2.921-1.308-.839-1.309-.838-4.045v-2.187q0-2.82.868-4.118t2.973-1.299q1.45 0 2.227.532.776.531 1.094 1.656.317 1.125.317 3.106v2.145h-4.722zm.357-5.903q-.213.265-.287.868-.07.602-.07 1.83v.898h2.062v-.898q0-1.207-.082-1.83-.081-.623-.296-.88-.216-.255-.664-.256-.45.003-.663.268"/></g></svg>
-                </div>
-                <div class="search-group">
-                    <form style="display: flex;">
-                        <input class="search-input" placeholder="Search" autofocus />
-                        <button class="search-btn" type="submit">
-                            <div class="search-icon-container">
-                                <svg viewBox="0 0 24 24" style="pointer-events:none;display:block;width:100%;height:100%"><g class="style-scope yt-icon"><path d="m20.87 20.17-5.59-5.59A6.96 6.96 0 0 0 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7a6.995 6.995 0 0 0 11.58 5.29l5.59 5.59zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6" class="style-scope yt-icon"/></g></svg>
-                            </div>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        `);
+        const wordmarkPaths = [
+            "M34.602 13.004 31.395 1.418h2.798l1.124 5.252q.43 1.94.633 3.31h.082q.142-.981.633-3.291l1.164-5.27h2.799L37.38 13.003v5.557H34.6v-5.557z",
+            "M41.47 18.194q-.847-.572-1.207-1.778-.356-1.206-.357-3.208V11.39q0-2.023.409-3.248.41-1.225 1.277-1.787.868-.562 2.279-.563 1.389 0 2.227.572t1.225 1.787q.39 1.218.389 3.239v1.818q-.001 2.004-.38 3.217-.376 1.217-1.224 1.778t-2.298.562q-1.495.002-2.34-.571m3.165-1.962q.235-.612.236-2.001v-3.902q0-1.349-.236-1.97-.235-.625-.828-.624-.572 0-.806.623-.236.625-.235 1.971v3.902q0 1.39.225 2.001.224.614.816.614.593 0 .828-.614m12.18 2.331H54.61l-.244-1.533h-.061q-.899 1.736-2.698 1.736-1.246 0-1.839-.816-.593-.819-.593-2.554V6.038h2.82v9.193q0 .839.184 1.195t.613.357q.367 0 .706-.226.337-.225.5-.571v-9.95h2.818z",
+            "M64.476 3.688h-2.8v14.875h-2.758V3.688H56.12V1.42h8.356z",
+            "M71.277 18.563H69.07l-.245-1.533h-.06q-.9 1.736-2.699 1.736-1.245 0-1.839-.816-.592-.819-.592-2.554V6.038h2.82v9.193q0 .839.183 1.195t.614.357q.367 0 .705-.226c.226-.15.39-.34.501-.571v-9.95h2.818zm9.332-10.524q-.257-1.185-.828-1.717-.57-.532-1.573-.532-.777 0-1.451.44-.675.44-1.042 1.155h-.021v-6.6h-2.717v17.776h2.329l.287-1.186h.06c.22.424.546.755.981 1.002q.654.367 1.451.367 1.43 0 2.105-1.317.675-1.318.675-4.118v-1.982q-.001-2.102-.256-3.288m-2.585 5.11q0 1.37-.113 2.145-.112.778-.378 1.103a.87.87 0 0 1-.715.327q-.349 0-.645-.165a1.23 1.23 0 0 1-.48-.489V8.96q.143-.51.492-.837c.23-.218.485-.327.755-.327a.76.76 0 0 1 .663.337q.236.338.327 1.133.092.797.092 2.268v1.615zm6.842.722q0 1.206.07 1.809.07.602.297.88.224.274.693.274.633 0 .868-.491.237-.492.257-1.634l2.431.143q.021.163.022.45-.001 1.735-.95 2.593-.95.858-2.686.859-2.085 0-2.921-1.308-.839-1.309-.838-4.045v-2.187q0-2.82.868-4.118t2.973-1.299q1.45 0 2.227.532.776.531 1.094 1.656.317 1.125.317 3.106v2.145h-4.722zm.357-5.903q-.213.265-.287.868-.07.602-.07 1.83v.898h2.062v-.898q0-1.207-.082-1.83-.081-.623-.296-.88-.216-.255-.664-.256-.45.003-.663.268",
+        ];
 
-        const input = container.querySelector("input");
-        const form = container.querySelector("form");
-        const submit = create(`<input type="submit" style="display: none;" />`);
-
-        function search(e) {
-            e.preventDefault();
-            const value = input.value.trim();
-            if (!value) return showToast("Enter a search term");
-
-            const searchForm = document.querySelector("form[action*=result]");
-            const searchInput = searchForm.querySelector("input");
-            searchInput.value = value;
-            searchForm.appendChild(submit).click();
-        }
-
-        form.addEventListener("submit", search);
-        return container;
-    }
-
-    const toast = create(`<div class="yt-minimal-toast"></div>`);
-
-    function showToast(message) {
-        toast.textContent = message;
-        document.body.append(toast);
-        setTimeout(() => toast.remove(), 2000);
-    }
-
-    function isActiveEditable() {
-        const active = document.activeElement;
-        return (
-            active.tagName === "TEXTAREA" ||
-            active.tagName === "INPUT" ||
-            active.isContentEditable
+        const logoSvg = createNS(
+            "svg",
+            {
+                viewBox: "0 0 90 20",
+                width: "100%",
+                style: "display:block;pointer-events:none",
+            },
+            [
+                createNS("g", {}, [
+                    createNS("path", {
+                        d: "M27.973 3.123A3.58 3.58 0 0 0 25.447.597C23.22 0 14.285 0 14.285 0S5.35 0 3.123.597A3.58 3.58 0 0 0 .597 3.123C0 5.35 0 10 0 10s0 4.65.597 6.877a3.58 3.58 0 0 0 2.526 2.526C5.35 20 14.285 20 14.285 20s8.935 0 11.162-.597a3.58 3.58 0 0 0 2.526-2.526C28.57 14.65 28.57 10 28.57 10s-.002-4.65-.597-6.877",
+                        fill: "#ff0033",
+                    }),
+                    createNS("path", {
+                        d: "M11.425 14.285 18.848 10l-7.423-4.285z",
+                        fill: "#fff",
+                    }),
+                ]),
+                createNS(
+                    "g",
+                    { fill: "currentColor" },
+                    wordmarkPaths.map((d) => createNS("path", { d }))
+                ),
+            ]
         );
-    }
 
-    function initCSS() {
-        const css = document.head.appendChild(document.createElement("style"));
-        css.textContent = /* css */ `
-            /* Popup Styles */
-            .yt-minimal-popup-container { display: flex; justify-content: center; align-items: center; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); z-index: 9999; }
-            .yt-minimal-menu.ytp-panel-menu { background: var(--yt-spec-base-background, #181818); width: 400px; padding: 10px; fill: var(--yt-spec-text-primary, #eee); font-family: "Roboto", "Arial", sans-serif; border-radius: 12px; }
-            .ytp-menuitem { display: flex; align-items: center; padding: 12px; cursor: pointer; }
-            .ytp-menuitem:hover { background-color: var(--yt-spec-10-percent-layer, #383838); }
-            .ytp-menuitem-icon { width: 24px; height: 24px; margin-right: 16px; }
-            .ytp-menuitem-label { color: var(--yt-spec-text-primary, #eee); font-size: 14px; flex-grow: 1; }
-            .ytp-menuitem-content { margin-left: auto; }
-            .ytp-menuitem-toggle-checkbox { background-color: var(--yt-spec-text-disabled, rgb(144, 144, 144)); border-radius: 12px; height: 16px; width: 32px; position: relative; }
-            .ytp-menuitem-toggle-checkbox::after { background-color: var(--yt-spec-base-background, #181818); border-radius: 50%; content: ""; height: 24px; width: 24px; position: absolute; top: -4px; left: -2px; transition: left 0.1s cubic-bezier(0.4, 0, 1, 1); }
-            .ytp-menuitem[aria-checked=true] .ytp-menuitem-toggle-checkbox { background-color: var(--yt-spec-call-to-action, #6ea8ff); }
-            .ytp-menuitem[aria-checked=true] .ytp-menuitem-toggle-checkbox::after { left: 10px; }
-
-            /* Minimal YouTube Styles */
-            html[is-homepage][minimal-homepage], html[is-homepage][minimal-homepage] body { overflow: hidden !important; height: 100vh; background-color: var(--yt-spec-base-background, #0f0f0f); }
-            html[is-homepage][minimal-homepage] ytd-app > :not(.home-container):not(yt-page-navigation-progress) { display: none !important; }
-            html[is-homepage][minimal-homepage] .home-container { display: flex !important; }
-            .home-container { display: none; flex-direction: column; gap: 24px; align-items: center; justify-content: center; height: 100%; position: absolute; top: 0; left: 0; width: 100%; background: var(--yt-spec-base-background, #0f0f0f); z-index: 1000; }
-            .logo-full { width: 200px; margin-bottom: 20px; color: var(--yt-spec-wordmark-text); }
-            .search-group { height: 40px; display: flex; position: relative; }
-            .search-input { font-size: 16px; padding: 8px 16px; max-width: 500px; width: calc(100vw - 100px); border-radius: 40px 0 0 40px; border: 1px solid var(--yt-spec-10-percent-layer, #303030); background: var(--ytd-searchbox-background, #121212); color: var(--ytd-searchbox-text-color, white); }
-            .search-input:focus { outline: none; border-color: var(--yt-spec-call-to-action, #1c62b9); }
-            .search-btn { border: 1px solid var(--yt-spec-10-percent-layer, #303030); border-left: none; height: 40px; cursor: pointer; border-radius: 0 40px 40px 0; padding: 0 24px; background: var(--ytd-searchbox-legacy-button-color, #222222); }
-            .search-icon-container { height: 24px; width: 24px; fill: var(--yt-spec-icon-active-other, #909090); }
-
-            /* Hide element styles */
-            html[hide-comments] #comments { display: none !important; }
-            html[hide-secondary] #secondary { display: none !important; }
-            html[hide-related] #related { display: none !important; }
-            html[hide-sidebar] #guide, html[hide-sidebar] tp-yt-app-drawer, html[hide-sidebar] ytd-mini-guide-renderer { display: none !important; }
-            html[hide-top-bar-buttons] #guide-button, html[hide-top-bar-buttons] #voice-search-button, html[hide-top-bar-buttons] .ytd-masthead #end #buttons { display: none !important; }
-            /* FIX: Reclaim sidebar space */
-            html[hide-sidebar] ytd-page-manager.ytd-app { margin-left: 0 !important; }
-
-            /* FIX: Overlapping Playlist */
-            html[hide-sidebar] ytd-browse[role=main] ytd-playlist-header-renderer:not([hidden]),
-            html[hide-sidebar] ytd-browse[role=main] yt-page-header-renderer:not([hidden]) { left: 0 !important; }
-
-            /* Toast */
-            .yt-minimal-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--yt-spec-base-background, #181818); color: var(--yt-spec-text-primary, #eee); padding: 10px 20px; border-radius: 4px; z-index: 10000; opacity: 0.9; transition: opacity 0.3s; }
-
-            /* Responsive */
-            @media (max-width: 600px) {
-                .logo-full { width: 150px; }
-                .search-input { width: 100%; max-width: none; border-radius: 40px 40px 0 0; }
-                .search-btn { border-radius: 0 0 40px 40px; border-top: none; width: 100%; padding: 8px; }
-                .search-group { flex-direction: column; height: auto; }
-            }
-        `;
-
-        for (const key in attr) {
-            css.textContent = css.textContent.replaceAll(
-                "[" + attr[key] + "]",
-                "[" + prefix + attr[key] + attrId + "]"
-            );
-        }
-    }
-
-    function init() {
-        initCSS();
-
-        function keyTogglePopup(e) {
-            if (
-                !e.ctrlKey &&
-                e.key.toLowerCase() === "b" &&
-                !isActiveEditable()
-            ) {
-                togglePopup();
-            }
-        }
-
-        async function syncOptions() {
-            await loadOptions();
-            applyStyles();
-            for (const key in options) {
-                menuItems[key].setAttribute("aria-checked", options[key].value);
-            }
-        }
-
-        loadOptions().then(() => {
-            applyStyles();
-            window.addEventListener("keydown", keyTogglePopup, true);
-            window.addEventListener("yt-navigate-finish", applyStyles);
-            window.addEventListener("popstate", applyStyles);
-            window.addEventListener("focus", syncOptions);
+        const homeInput = createEl("input", {
+            class: "ytc-home-input",
+            type: "text",
+            name: "search_query",
+            placeholder: "Search YouTube",
+            autocomplete: "off",
+            spellcheck: "false",
         });
+
+        const clearBtn = createEl(
+            "button",
+            {
+                class: "ytc-home-clear",
+                type: "button",
+                "aria-label": "Clear search",
+                hidden: true,
+            },
+            [
+                createNS("svg", { viewBox: "0 0 24 24", width: "18", height: "18" }, [
+                    createNS("path", {
+                        d: "M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12 19 6.41z",
+                    }),
+                ]),
+            ]
+        );
+
+        const submitBtn = createEl(
+            "button",
+            {
+                class: "ytc-home-submit",
+                type: "submit",
+                "aria-label": "Search",
+            },
+            [
+                createNS("svg", { viewBox: "0 0 24 24", width: "20", height: "20" }, [
+                    createNS("path", {
+                        d: "m20.87 20.17-5.59-5.59A6.96 6.96 0 0 0 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7a6.995 6.995 0 0 0 11.58 5.29l5.59 5.59zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6",
+                    }),
+                ]),
+            ]
+        );
+
+        const form = createEl(
+            "form",
+            { class: "ytc-home-form", role: "search" },
+            [homeInput, clearBtn, submitBtn]
+        );
+
+        const logoLink = createEl(
+            "a",
+            {
+                class: "ytc-home-logo",
+                href: "/",
+                "aria-label": "YouTube",
+            },
+            [logoSvg]
+        );
+
+        logoLink.addEventListener("click", (ev) => {
+            if (isHome) {
+                ev.preventDefault();
+                homeInput.focus();
+            }
+        });
+
+        homeInput.addEventListener("input", () => {
+            clearBtn.toggleAttribute("hidden", homeInput.value.length === 0);
+        });
+
+        clearBtn.addEventListener("click", () => {
+            homeInput.value = "";
+            clearBtn.setAttribute("hidden", "");
+            homeInput.focus();
+        });
+
+        form.addEventListener("submit", (ev) => {
+            ev.preventDefault();
+            const value = homeInput.value.trim();
+            if (!value) {
+                homeInput.focus();
+                return;
+            }
+
+            const ytForm = document.querySelector(
+                "yt-searchbox form, ytd-searchbox form, form[action*='results']"
+            );
+            const ytInput = ytForm?.querySelector(
+                "input[name='search_query'], input"
+            );
+            const ytBtn = ytForm?.querySelector(
+                "button.ytSearchboxComponentSearchButton, #search-icon-legacy, button[type='submit']"
+            );
+
+            setHomeState(false);
+
+            if (ytInput) {
+                ytInput.value = value;
+                ytInput.dispatchEvent(new Event("input", { bubbles: true }));
+                if (ytBtn) ytBtn.click();
+                else if (typeof ytForm.requestSubmit === "function") {
+                    ytForm.requestSubmit();
+                } else {
+                    location.href =
+                        "/results?search_query=" + encodeURIComponent(value);
+                }
+            } else {
+                location.href =
+                    "/results?search_query=" + encodeURIComponent(value);
+            }
+        });
+
+        const linksRow = createDiv(
+            " ytc-home-links",
+            quickLinks.map((link) => {
+                const icon = createNS(
+                    "svg",
+                    { viewBox: "0 0 24 24", width: "16", height: "16" },
+                    [createNS("path", { d: link.path })]
+                );
+                const label = createEl("span", {}, [
+                    document.createTextNode(link.label),
+                ]);
+                const anchor = createEl(
+                    "a",
+                    { class: "ytc-home-chip", href: link.href },
+                    [icon, label]
+                );
+                anchor.addEventListener("click", (ev) => {
+                    const isPlainClick =
+                        ev.button === 0 &&
+                        !ev.ctrlKey &&
+                        !ev.metaKey &&
+                        !ev.shiftKey &&
+                        !ev.altKey;
+                    if (!isPlainClick) return;
+                    const nativeLink = document.querySelector(
+                        `ytd-app a[href="${link.href}"]`
+                    );
+                    if (nativeLink) {
+                        ev.preventDefault();
+                        nativeLink.click();
+                    }
+                });
+                return anchor;
+            })
+        );
+
+        const hintBtn = createEl(
+            "button",
+            { class: "ytc-home-hint", type: "button" },
+            [document.createTextNode("Press B for options  ·  / to search")]
+        );
+        hintBtn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            togglePopupState(true);
+        });
+
+        const inner = createDiv(" ytc-home-inner", [logoLink, form, linksRow]);
+        const container = createDiv(" ytc-home", [inner, hintBtn]);
+
+        return { container, homeInput };
     }
 
-    new MutationObserver((_, observe) => {
-        const app = document.querySelector("ytd-app");
+    const { container: homeContainer, homeInput } = createHomeContainer();
+    body.append(homeContainer);
+    applyStyles();
 
-        if (app) {
-            observe.disconnect();
-            document.body.append(homeContainer);
-            init();
+    function onKeyDown(/** @type {KeyboardEvent} */ ev) {
+        const hasModifiers =
+            ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey;
+        const isPressB =
+            ev.code === "KeyB" ||
+            (typeof ev.key === "string" && ev.key.toLowerCase() === "b");
+
+        if (popup && ev.code === "Escape") {
+            ev.preventDefault();
+            ev.stopImmediatePropagation();
+            document.activeElement?.blur?.();
+            togglePopupState(false);
+            return;
         }
-    }).observe(document, { subtree: true, childList: true });
+
+        if (isPressB && !hasModifiers && !isActiveEditable(ev)) {
+            ev.preventDefault();
+            document.activeElement?.blur?.();
+            togglePopupState();
+            return;
+        }
+
+        if (isHome && options.minimal_homepage.value && !popup) {
+            if (!hasModifiers && ev.key === "/" && !isActiveEditable(ev)) {
+                ev.preventDefault();
+                ev.stopImmediatePropagation();
+                homeInput.focus();
+                homeInput.select();
+            } else if (
+                ev.code === "Escape" &&
+                document.activeElement === homeInput
+            ) {
+                homeInput.blur();
+            }
+        }
+    }
+
+    function onNavigateStart(/** @type {CustomEvent} */ ev) {
+        const url = ev.detail?.url;
+        const endpoint = ev.detail?.endpoint;
+
+        if (typeof url === "string") {
+            setHomeState(new URL(url, location.origin).pathname === "/");
+        } else if (endpoint?.browseEndpoint?.browseId === "FEwhat_to_watch") {
+            setHomeState(true);
+        } else if (endpoint && !endpoint.browseEndpoint) {
+            setHomeState(false);
+        }
+    }
+
+    async function reloadOptionValues() {
+        for (const name in options) {
+            const option = options[name];
+            option.value = await readOptionValue(option, name);
+            itemElements[option.key].setAttribute(
+                "aria-checked",
+                String(option.value)
+            );
+            for (const subName in option.sub) {
+                const subOption = option.sub[subName];
+                subOption.value = await readOptionValue(
+                    subOption,
+                    name,
+                    subName
+                );
+                itemElements[subOption.key].setAttribute(
+                    "aria-checked",
+                    String(subOption.value)
+                );
+            }
+            toggleSub(name, option.value);
+        }
+        applyStyles();
+    }
+
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("yt-navigate-start", onNavigateStart);
+    window.addEventListener("yt-navigate-finish", applyStyles);
+    window.addEventListener("yt-page-data-updated", applyStyles);
+    window.addEventListener("popstate", applyStyles);
+    window.addEventListener("focus", reloadOptionValues);
 })();
