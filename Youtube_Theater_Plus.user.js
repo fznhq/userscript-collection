@@ -394,14 +394,16 @@
             max-height: none;
         }
 
-        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top):not(:has(.ytp-fullscreen-metadata:not(:empty))) .ytp-chrome-top {
+        /* Keep the legacy title for older player layouts. */
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-chrome-top {
             height: auto !important;
         }
 
-        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top):not(:has(.ytp-fullscreen-metadata:not(:empty))) .ytp-title,
-        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top):not(:has(.ytp-fullscreen-metadata:not(:empty))) .ytp-title-text,
-        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top):not(:has(.ytp-fullscreen-metadata:not(:empty))) .ytp-gradient-top,
-        html[show-title] #movie_player .ytp-fullscreen-metadata:not(:empty) {
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-title,
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-title-text,
+        html[show-title] #movie_player:not(.ytp-delhi-modern):not(.ytp-fullscreen-metadata-top) .ytp-gradient-top,
+        html[show-title] #movie_player.ytp-delhi-modern .ytp-fullscreen-metadata:not(:empty),
+        html[show-title] #movie_player.ytp-fullscreen-metadata-top .ytp-fullscreen-metadata:not(:empty) {
             display: flex !important;
         }
 
