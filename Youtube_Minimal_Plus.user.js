@@ -3,7 +3,7 @@
 // @name:en            YouTube Minimal Plus
 // @description        Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
 // @description:en     Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
-// @version            2.1.0
+// @version            2.1.1
 // @run-at             document-body
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -13,6 +13,10 @@
 // @icon               https://www.google.com/s2/favicons?sz=64&domain=youtube.com
 // @grant              GM.getValue
 // @grant              GM.setValue
+// @grant              GM.xmlHttpRequest
+// @grant              GM_xmlhttpRequest
+// @connect            www.youtube.com
+// @connect            suggestqueries-clients6.youtube.com
 // @updateURL          https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
 // @downloadURL        https://github.com/fznhq/userscript-collection/raw/main/Youtube_Minimal_Plus.user.js
 // @author             Vishwamz (https://github.com/Vishwamz)
@@ -527,6 +531,7 @@
 
         .ytc-home-search {
             position: relative;
+            z-index: 20;
             width: min(580px, calc(100vw - 32px));
         }
 
@@ -612,6 +617,8 @@
         }
 
         .ytc-home-suggestions {
+            display: block;
+            box-sizing: border-box;
             position: absolute;
             top: calc(100% + 8px);
             left: 0;
@@ -622,7 +629,7 @@
             border: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.25));
             background: var(--yt-spec-menu-background, #212121);
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-            max-height: min(380px, 46vh);
+            max-height: min(380px, 42vh);
             overflow-y: auto;
             overscroll-behavior: contain;
         }
@@ -1078,19 +1085,20 @@
 
         let typedQuery = "";
         let activeIndex = -1;
+        let inputFocused = false;
         /** @type {Array<{ text: string, isHistory: boolean, el: HTMLElement }>} */
         let suggestionItems = [];
         let debounceTimer = 0;
-        /** @type {AbortController | null} */
-        let abortController = null;
+        /** @type {(() => void) | null} */
+        let abortActiveRequest = null;
         let requestSeq = 0;
 
         hideSuggestions = () => {
             clearTimeout(debounceTimer);
             debounceTimer = 0;
-            if (abortController) {
-                abortController.abort();
-                abortController = null;
+            if (abortActiveRequest) {
+                abortActiveRequest();
+                abortActiveRequest = null;
             }
             requestSeq++;
             activeIndex = -1;
@@ -1237,61 +1245,137 @@
         }
 
         /**
+         * @param {string} raw
+         * @returns {any[] | null}
+         */
+        function parseSuggestPayload(raw) {
+            let str = String(raw || "")
+                .trim()
+                .replace(/^\)\]\}'\s*/, "");
+            if (!str.startsWith("[")) {
+                const start = str.indexOf("(");
+                const end = str.lastIndexOf(")");
+                if (start !== -1 && end > start) {
+                    str = str.slice(start + 1, end);
+                }
+            }
+            const parsed = JSON.parse(str);
+            return Array.isArray(parsed?.[1]) ? parsed[1] : null;
+        }
+
+        /**
+         * @param {string} url
+         * @returns {Promise<string>}
+         */
+        function requestText(url) {
+            const gmXhr =
+                (typeof GM !== "undefined" &&
+                    typeof GM.xmlHttpRequest === "function" &&
+                    GM.xmlHttpRequest.bind(GM)) ||
+                (typeof GM_xmlhttpRequest === "function" && GM_xmlhttpRequest);
+
+            return new Promise((resolve, reject) => {
+                if (gmXhr) {
+                    const req = gmXhr({
+                        method: "GET",
+                        url,
+                        onload(res) {
+                            if (res.status >= 200 && res.status < 300) {
+                                resolve(res.responseText || "");
+                            } else {
+                                reject(new Error("HTTP " + res.status));
+                            }
+                        },
+                        onerror() {
+                            reject(new Error("Network error"));
+                        },
+                        onabort() {
+                            reject(new Error("Aborted"));
+                        },
+                    });
+                    abortActiveRequest = () => req?.abort?.();
+                    return;
+                }
+
+                const xhr = new XMLHttpRequest();
+                xhr.open("GET", url, true);
+                xhr.addEventListener("load", () => {
+                    if (xhr.status >= 200 && xhr.status < 300) {
+                        resolve(xhr.responseText || "");
+                    } else {
+                        reject(new Error("HTTP " + xhr.status));
+                    }
+                });
+                xhr.addEventListener("error", () =>
+                    reject(new Error("Network error"))
+                );
+                xhr.addEventListener("abort", () =>
+                    reject(new Error("Aborted"))
+                );
+                abortActiveRequest = () => xhr.abort();
+                xhr.send();
+            });
+        }
+
+        /**
          * @param {string} query
          */
         async function fetchSuggestions(query) {
             const seq = ++requestSeq;
-            if (abortController) {
-                abortController.abort();
-                abortController = null;
+            if (abortActiveRequest) {
+                abortActiveRequest();
+                abortActiveRequest = null;
             }
-            abortController =
-                typeof AbortController === "function"
-                    ? new AbortController()
-                    : null;
 
-            try {
-                const hl = encodeURIComponent(
-                    html.lang || navigator.language || "en"
-                );
-                const url = `/complete/search?client=youtube&ds=yt&xhr=t&ie=utf-8&oe=utf-8&hl=${hl}&q=${encodeURIComponent(
-                    query
-                )}`;
-                const res = await fetch(url, {
-                    credentials: "same-origin",
-                    signal: abortController?.signal,
-                });
-                const raw = (await res.text()).replace(/^\)\]\}'\s*/, "");
-                const data = JSON.parse(raw);
+            const hl = encodeURIComponent(
+                html.lang || navigator.language || "en"
+            );
+            const params = `client=youtube&gs_ri=youtube&ds=yt&ie=utf-8&oe=utf-8&hl=${hl}&cp=${query.length}&q=${encodeURIComponent(
+                query
+            )}`;
+            const urls = [
+                `${location.origin}/complete/search?xhr=t&${params}`,
+                `https://suggestqueries-clients6.youtube.com/complete/search?xhr=t&${params}`,
+            ];
 
-                if (
-                    seq !== requestSeq ||
-                    !isHome ||
-                    !options.minimal_homepage.value ||
-                    !options.minimal_homepage.sub.search_suggestions.value ||
-                    document.activeElement !== homeInput ||
-                    !homeInput.value.trim()
-                ) {
-                    return;
-                }
+            let rawList = null;
+            for (const url of urls) {
+                if (seq !== requestSeq) return;
+                try {
+                    const raw = await requestText(url);
+                    rawList = parseSuggestPayload(raw);
+                    if (rawList) break;
+                } catch {}
+            }
+            abortActiveRequest = null;
 
-                const rawList = Array.isArray(data?.[1]) ? data[1] : [];
-                const seen = new Set();
-                const entries = [];
+            if (
+                !rawList ||
+                seq !== requestSeq ||
+                !isHome ||
+                !options.minimal_homepage.value ||
+                !options.minimal_homepage.sub.search_suggestions.value ||
+                !(inputFocused || document.activeElement === homeInput) ||
+                !homeInput.value.trim()
+            ) {
+                return;
+            }
 
-                for (const item of rawList) {
-                    const text =
-                        typeof item?.[0] === "string" ? item[0].trim() : "";
-                    if (!text || seen.has(text)) continue;
-                    seen.add(text);
-                    const isHistory =
-                        Array.isArray(item?.[2]) && item[2].includes(33);
-                    entries.push({ text, isHistory });
-                    if (entries.length >= 10) break;
-                }
+            const seen = new Set();
+            const entries = [];
 
-                renderSuggestions(query, entries);
-            } catch {}
+            for (const item of rawList) {
+                const text =
+                    typeof item?.[0] === "string" ? item[0].trim() : "";
+                if (!text || seen.has(text)) continue;
+                seen.add(text);
+                const isHistory =
+                    Array.isArray(item?.[2]) && item[2].includes(33);
+                entries.push({ text, isHistory });
+                if (entries.length >= 10) break;
+            }
+
+            renderSuggestions(query, entries);
         }
 
         function scheduleSuggestions() {
@@ -1320,16 +1404,19 @@
         });
 
         homeInput.addEventListener("input", () => {
+            inputFocused = true;
             typedQuery = homeInput.value;
             clearBtn.toggleAttribute("hidden", homeInput.value.length === 0);
             scheduleSuggestions();
         });
 
         homeInput.addEventListener("focus", () => {
+            inputFocused = true;
             if (homeInput.value.trim()) scheduleSuggestions();
         });
 
         homeInput.addEventListener("blur", () => {
+            inputFocused = false;
             hideSuggestions();
         });
 
@@ -1355,9 +1442,19 @@
             });
 
             if (activeIndex >= 0) {
-                suggestionItems[activeIndex].el.scrollIntoView?.({
-                    block: "nearest",
-                });
+                const activeEl = suggestionItems[activeIndex].el;
+                const elTop = activeEl.offsetTop || 0;
+                const elBottom = elTop + (activeEl.offsetHeight || 0);
+                if (elTop < suggestionsBox.scrollTop) {
+                    suggestionsBox.scrollTop = elTop;
+                } else if (
+                    suggestionsBox.clientHeight &&
+                    elBottom >
+                        suggestionsBox.scrollTop + suggestionsBox.clientHeight
+                ) {
+                    suggestionsBox.scrollTop =
+                        elBottom - suggestionsBox.clientHeight;
+                }
                 homeInput.value = suggestionItems[activeIndex].text;
             } else {
                 homeInput.value = typedQuery;
