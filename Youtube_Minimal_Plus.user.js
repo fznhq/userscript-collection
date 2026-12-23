@@ -3,7 +3,7 @@
 // @name:en            YouTube Minimal Plus
 // @description        Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
 // @description:en     Enjoy a clean, distraction-free YouTube with a minimal homepage, hidden Shorts, recommendations, AI clutter, and more
-// @version            2.0.2
+// @version            2.1.0
 // @run-at             document-body
 // @inject-into        content
 // @match              https://www.youtube.com/*
@@ -46,6 +46,7 @@
 
     let popup = false;
     let isHome = false;
+    let hideSuggestions = () => {};
 
     /**
      * @typedef {object} Option
@@ -71,6 +72,13 @@
                 applyStyles();
             },
             sub: {
+                search_suggestions: {
+                    label: "Search Suggestions;", // Remove ";" to set your own label.
+                    value: true,
+                    onUpdate() {
+                        if (!this.value) hideSuggestions();
+                    },
+                },
                 quick_links: {
                     label: "Quick Links;", // Remove ";" to set your own label.
                     value: true,
@@ -517,10 +525,15 @@
             text-decoration: none;
         }
 
+        .ytc-home-search {
+            position: relative;
+            width: min(580px, calc(100vw - 32px));
+        }
+
         .ytc-home-form {
             display: flex;
             align-items: center;
-            width: min(580px, calc(100vw - 32px));
+            width: 100%;
             height: 48px;
             border-radius: 24px;
             border: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.25));
@@ -596,6 +609,71 @@
 
         .ytc-home-submit:hover {
             background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.24));
+        }
+
+        .ytc-home-suggestions {
+            position: absolute;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            z-index: 20;
+            padding: 8px 0;
+            border-radius: 16px;
+            border: 1px solid var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.25));
+            background: var(--yt-spec-menu-background, #212121);
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            max-height: min(380px, 46vh);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+
+        html:not([dark]) .ytc-home-suggestions {
+            background: #ffffff;
+            box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+        }
+
+        .ytc-home-suggestions[hidden] {
+            display: none !important;
+        }
+
+        .ytc-home-suggestion {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 8px 18px;
+            color: var(--yt-sys-color-baseline--text-primary, var(--yt-spec-text-primary, #f1f1f1));
+            font-size: 15px;
+            line-height: 1.35;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .ytc-home-suggestion:hover,
+        .ytc-home-suggestion[aria-selected="true"] {
+            background: var(--yt-spec-10-percent-layer, rgba(128, 128, 128, 0.16));
+        }
+
+        .ytc-home-suggestion-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+            color: var(--yt-spec-text-secondary, #aaa);
+            fill: currentColor;
+        }
+
+        .ytc-home-suggestion-text {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .ytc-home-suggestion-bold {
+            font-weight: 600;
         }
 
         .ytc-home-links {
@@ -795,6 +873,7 @@
      */
     function setHomeState(state) {
         isHome = state;
+        if (!state) hideSuggestions();
         setAttrValue(attr.is_home, isHome);
     }
 
@@ -971,6 +1050,17 @@
             [homeInput, clearBtn, submitBtn]
         );
 
+        const suggestionsBox = createEl("div", {
+            class: "ytc-home-suggestions",
+            role: "listbox",
+            hidden: true,
+        });
+
+        const searchWrap = createDiv(" ytc-home-search", [
+            form,
+            suggestionsBox,
+        ]);
+
         const logoLink = createEl(
             "a",
             {
@@ -981,26 +1071,51 @@
             [logoSvg]
         );
 
-        logoLink.addEventListener("click", (ev) => {
-            if (isHome) {
-                ev.preventDefault();
-                homeInput.focus();
+        const searchIconPath =
+            "m20.87 20.17-5.59-5.59A6.96 6.96 0 0 0 17 10c0-3.87-3.13-7-7-7s-7 3.13-7 7a6.995 6.995 0 0 0 11.58 5.29l5.59 5.59zM10 16c-3.31 0-6-2.69-6-6s2.69-6 6-6 6 2.69 6 6-2.69 6-6 6";
+        const historyIconPath =
+            "M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.05 4.95l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z";
+
+        let typedQuery = "";
+        let activeIndex = -1;
+        /** @type {Array<{ text: string, isHistory: boolean, el: HTMLElement }>} */
+        let suggestionItems = [];
+        let debounceTimer = 0;
+        /** @type {AbortController | null} */
+        let abortController = null;
+        let requestSeq = 0;
+
+        hideSuggestions = () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = 0;
+            if (abortController) {
+                abortController.abort();
+                abortController = null;
             }
-        });
+            requestSeq++;
+            activeIndex = -1;
+            suggestionItems = [];
+            suggestionsBox.textContent = "";
+            suggestionsBox.setAttribute("hidden", "");
+        };
 
-        homeInput.addEventListener("input", () => {
+        function isSuggestionsOpen() {
+            return (
+                !suggestionsBox.hasAttribute("hidden") &&
+                suggestionItems.length > 0
+            );
+        }
+
+        function closeSuggestionsOnEscape() {
+            if (!isSuggestionsOpen()) return false;
+            homeInput.value = typedQuery;
             clearBtn.toggleAttribute("hidden", homeInput.value.length === 0);
-        });
+            hideSuggestions();
+            return true;
+        }
 
-        clearBtn.addEventListener("click", () => {
-            homeInput.value = "";
-            clearBtn.setAttribute("hidden", "");
-            homeInput.focus();
-        });
-
-        form.addEventListener("submit", (ev) => {
-            ev.preventDefault();
-            const value = homeInput.value.trim();
+        function runSearch(rawQuery) {
+            const value = rawQuery.trim();
             if (!value) {
                 homeInput.focus();
                 return;
@@ -1016,6 +1131,7 @@
                 "button.ytSearchboxComponentSearchButton, #search-icon-legacy, button[type='submit']"
             );
 
+            hideSuggestions();
             homeInput.blur();
 
             if (ytInput) {
@@ -1032,6 +1148,234 @@
                 location.href =
                     "/results?search_query=" + encodeURIComponent(value);
             }
+        }
+
+        /**
+         * @param {string} query
+         * @param {Array<{ text: string, isHistory: boolean }>} entries
+         */
+        function renderSuggestions(query, entries) {
+            suggestionsBox.textContent = "";
+            activeIndex = -1;
+            suggestionItems = [];
+
+            if (!entries.length) {
+                suggestionsBox.setAttribute("hidden", "");
+                return;
+            }
+
+            const qLower = query.toLowerCase();
+
+            for (const entry of entries) {
+                const icon = createNS(
+                    "svg",
+                    { viewBox: "0 0 24 24", width: "18", height: "18" },
+                    [
+                        createNS("path", {
+                            d: entry.isHistory
+                                ? historyIconPath
+                                : searchIconPath,
+                        }),
+                    ]
+                );
+                const iconWrap = createDiv(" ytc-home-suggestion-icon", [icon]);
+
+                const textChildren =
+                    entry.text.toLowerCase().startsWith(qLower) &&
+                    entry.text.length > query.length
+                        ? [
+                              document.createTextNode(
+                                  entry.text.slice(0, query.length)
+                              ),
+                              createEl(
+                                  "span",
+                                  { class: "ytc-home-suggestion-bold" },
+                                  [
+                                      document.createTextNode(
+                                          entry.text.slice(query.length)
+                                      ),
+                                  ]
+                              ),
+                          ]
+                        : [document.createTextNode(entry.text)];
+
+                const textWrap = createEl(
+                    "span",
+                    { class: "ytc-home-suggestion-text" },
+                    textChildren
+                );
+
+                const row = createEl(
+                    "div",
+                    {
+                        class: "ytc-home-suggestion",
+                        role: "option",
+                        "aria-selected": "false",
+                    },
+                    [iconWrap, textWrap]
+                );
+
+                row.addEventListener("click", () => {
+                    homeInput.value = entry.text;
+                    typedQuery = entry.text;
+                    clearBtn.toggleAttribute(
+                        "hidden",
+                        homeInput.value.length === 0
+                    );
+                    runSearch(entry.text);
+                });
+
+                suggestionItems.push({
+                    text: entry.text,
+                    isHistory: entry.isHistory,
+                    el: row,
+                });
+                suggestionsBox.appendChild(row);
+            }
+
+            suggestionsBox.removeAttribute("hidden");
+        }
+
+        /**
+         * @param {string} query
+         */
+        async function fetchSuggestions(query) {
+            const seq = ++requestSeq;
+            if (abortController) {
+                abortController.abort();
+                abortController = null;
+            }
+            abortController =
+                typeof AbortController === "function"
+                    ? new AbortController()
+                    : null;
+
+            try {
+                const hl = encodeURIComponent(
+                    html.lang || navigator.language || "en"
+                );
+                const url = `/complete/search?client=youtube&ds=yt&xhr=t&ie=utf-8&oe=utf-8&hl=${hl}&q=${encodeURIComponent(
+                    query
+                )}`;
+                const res = await fetch(url, {
+                    credentials: "same-origin",
+                    signal: abortController?.signal,
+                });
+                const raw = (await res.text()).replace(/^\)\]\}'\s*/, "");
+                const data = JSON.parse(raw);
+
+                if (
+                    seq !== requestSeq ||
+                    !isHome ||
+                    !options.minimal_homepage.value ||
+                    !options.minimal_homepage.sub.search_suggestions.value ||
+                    document.activeElement !== homeInput ||
+                    !homeInput.value.trim()
+                ) {
+                    return;
+                }
+
+                const rawList = Array.isArray(data?.[1]) ? data[1] : [];
+                const seen = new Set();
+                const entries = [];
+
+                for (const item of rawList) {
+                    const text =
+                        typeof item?.[0] === "string" ? item[0].trim() : "";
+                    if (!text || seen.has(text)) continue;
+                    seen.add(text);
+                    const isHistory =
+                        Array.isArray(item?.[2]) && item[2].includes(33);
+                    entries.push({ text, isHistory });
+                    if (entries.length >= 10) break;
+                }
+
+                renderSuggestions(query, entries);
+            } catch {}
+        }
+
+        function scheduleSuggestions() {
+            clearTimeout(debounceTimer);
+            const query = homeInput.value.trim();
+            if (
+                !query ||
+                !options.minimal_homepage.value ||
+                !options.minimal_homepage.sub.search_suggestions.value
+            ) {
+                hideSuggestions();
+                return;
+            }
+            debounceTimer = setTimeout(() => fetchSuggestions(query), 100);
+        }
+
+        logoLink.addEventListener("click", (ev) => {
+            if (isHome) {
+                ev.preventDefault();
+                homeInput.focus();
+            }
+        });
+
+        suggestionsBox.addEventListener("mousedown", (ev) => {
+            ev.preventDefault();
+        });
+
+        homeInput.addEventListener("input", () => {
+            typedQuery = homeInput.value;
+            clearBtn.toggleAttribute("hidden", homeInput.value.length === 0);
+            scheduleSuggestions();
+        });
+
+        homeInput.addEventListener("focus", () => {
+            if (homeInput.value.trim()) scheduleSuggestions();
+        });
+
+        homeInput.addEventListener("blur", () => {
+            hideSuggestions();
+        });
+
+        homeInput.addEventListener("keydown", (ev) => {
+            if (
+                ev.isComposing ||
+                (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") ||
+                !isSuggestionsOpen()
+            ) {
+                return;
+            }
+
+            ev.preventDefault();
+            const len = suggestionItems.length;
+            if (ev.key === "ArrowDown") {
+                activeIndex = activeIndex + 1 >= len ? -1 : activeIndex + 1;
+            } else {
+                activeIndex = activeIndex <= -1 ? len - 1 : activeIndex - 1;
+            }
+
+            suggestionItems.forEach((item, i) => {
+                item.el.setAttribute("aria-selected", String(i === activeIndex));
+            });
+
+            if (activeIndex >= 0) {
+                suggestionItems[activeIndex].el.scrollIntoView?.({
+                    block: "nearest",
+                });
+                homeInput.value = suggestionItems[activeIndex].text;
+            } else {
+                homeInput.value = typedQuery;
+            }
+            clearBtn.toggleAttribute("hidden", homeInput.value.length === 0);
+        });
+
+        clearBtn.addEventListener("click", () => {
+            homeInput.value = "";
+            typedQuery = "";
+            clearBtn.setAttribute("hidden", "");
+            hideSuggestions();
+            homeInput.focus();
+        });
+
+        form.addEventListener("submit", (ev) => {
+            ev.preventDefault();
+            runSearch(homeInput.value);
         });
 
         const linksRow = createDiv(
@@ -1080,13 +1424,21 @@
             togglePopupState(true);
         });
 
-        const inner = createDiv(" ytc-home-inner", [logoLink, form, linksRow]);
+        const inner = createDiv(" ytc-home-inner", [
+            logoLink,
+            searchWrap,
+            linksRow,
+        ]);
         const container = createDiv(" ytc-home", [inner, hintBtn]);
 
-        return { container, homeInput };
+        return { container, homeInput, closeSuggestionsOnEscape };
     }
 
-    const { container: homeContainer, homeInput } = createHomeContainer();
+    const {
+        container: homeContainer,
+        homeInput,
+        closeSuggestionsOnEscape,
+    } = createHomeContainer();
     body.append(homeContainer);
     applyStyles();
 
@@ -1122,7 +1474,8 @@
                 ev.code === "Escape" &&
                 document.activeElement === homeInput
             ) {
-                homeInput.blur();
+                ev.preventDefault();
+                if (!closeSuggestionsOnEscape()) homeInput.blur();
             }
         }
     }
@@ -1161,6 +1514,12 @@
                 );
             }
             toggleSub(name, option.value);
+        }
+        if (
+            !options.minimal_homepage.value ||
+            !options.minimal_homepage.sub.search_suggestions.value
+        ) {
+            hideSuggestions();
         }
         applyStyles();
     }
