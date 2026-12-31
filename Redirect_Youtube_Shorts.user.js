@@ -21,7 +21,7 @@
 // @description:es     Abre automáticamente los Shorts de YouTube en el reproductor de vídeo habitual sin recargar la página
 // @description:de     Öffnet YouTube Shorts direkt im normalen Videoplayer, ohne die Seite neu zu laden
 // @description:ru     Открывает YouTube Shorts в обычном видеоплеере без перезагрузки страницы
-// @version            4.0.0
+// @version            4.01
 // @run-at             document-start
 // @inject-into        page
 // @match              https://www.youtube.com/*
@@ -67,6 +67,7 @@
 
         const state = { endpoint, entryTime: performance.now() };
         history.replaceState(state, "", url);
+        document.querySelector("#shorts-player video")?.pause();
         window.dispatchEvent(new PopStateEvent("popstate", { state }));
     }
 
@@ -74,6 +75,18 @@
     function onNavigate() {
         queueMicrotask(redirectShorts);
     }
+
+    // YouTube can resume the previous Shorts player after an in-page navigation.
+    window.addEventListener("play", event => {
+        const video = event.target;
+        if (
+            video instanceof HTMLVideoElement &&
+            !shortsPath.test(location.pathname) &&
+            video.closest("#shorts-player")
+        ) {
+            video.pause();
+        }
+    }, true);
 
     onNavigate();
 
